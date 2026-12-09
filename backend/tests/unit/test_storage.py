@@ -28,7 +28,16 @@ def test_document_dir_rejects_invalid_ids(tmp_path: Path, bad: str) -> None:
         Storage(tmp_path).document_dir(bad)
 
 
-@pytest.mark.parametrize("bad", ["../outside.txt", "a/../../outside.txt", "/etc/passwd"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "../outside.txt",
+        "a/../../outside.txt",
+        "/etc/passwd",
+        "C:/Windows/win.ini",
+        "\\\\server\\share\\x.pdf",
+    ],
+)
 def test_resolve_within_rejects_traversal(tmp_path: Path, bad: str) -> None:
     with pytest.raises(PathOutsideRootError):
         resolve_within(tmp_path, bad)
@@ -39,7 +48,10 @@ def test_resolve_within_rejects_symlink_escape(tmp_path: Path) -> None:
     root.mkdir()
     outside = tmp_path / "outside"
     outside.mkdir()
-    (root / "link").symlink_to(outside, target_is_directory=True)
+    try:
+        (root / "link").symlink_to(outside, target_is_directory=True)
+    except OSError:  # Windows without Developer Mode/admin cannot create symlinks
+        pytest.skip("symlinks not permitted on this system")
     with pytest.raises(PathOutsideRootError):
         resolve_within(root, "link/file.pdf")
 

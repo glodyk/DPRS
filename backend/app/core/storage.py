@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from app.core.errors import InvalidIdError, PathOutsideRootError
 from app.core.ids import is_uuid7
@@ -32,7 +32,10 @@ def resolve_within(root: Path, relative: str | Path) -> Path:
     Symlinks are resolved before the check, so a link pointing outside ``root`` is rejected.
     """
     rel = Path(relative)
-    if rel.is_absolute() or rel.drive or rel.anchor:
+    # Check with Windows rules too, so "C:/x", "\\\\server\\share" and "\\x" are rejected the same
+    # way on every OS (relative paths may come from API clients on another platform).
+    win = PureWindowsPath(str(relative))
+    if rel.is_absolute() or rel.anchor or win.drive or win.anchor:
         raise PathOutsideRootError("Absolute paths are not allowed")
     root_resolved = root.resolve()
     candidate = (root_resolved / rel).resolve()

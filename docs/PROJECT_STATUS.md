@@ -74,9 +74,30 @@ Lingkungan uji: Linux (Ubuntu 24.04), Python 3.13, Node 22, Tesseract 5.3.4. **B
 - Health tidak menampilkan path data dir (ADR-25); path dicetak di log startup.
 - Tidak ada unit test frontend di M1 (cukup lint, typecheck, build, uji browser). Diusulkan menambah test komponen saat M2 ketika UI mulai bertambah.
 
+### Revisi setelah review awal (2026-12-09)
+- `scripts/dev.ps1` ditulis ulang: satu jendela, Ctrl+C menghentikan keduanya, pembersihan pohon proses dengan `taskkill /T /F`, cek prasyarat dan port, Next.js dijalankan via `node` (menghindari prompt "Terminate batch job").
+- Ditambah `scripts/stop.ps1` (bebaskan port 8000/3000) dan `scripts/check.ps1` (semua pemeriksaan di Windows).
+- README: panduan instalasi Windows langkah demi langkah dan troubleshooting.
+- `backend/.python-version` = 3.13; `.gitattributes` (LF untuk `.sh`, CRLF untuk `.ps1`).
+- `resolve_within` menolak path absolut gaya Windows (`C:/`, UNC) di semua OS; test symlink di-skip bila OS tidak mengizinkan symlink.
+- `DOCUMENT_STANDARD.md` §1.3: aturan konsistensi SHA-256/UUIDv7, banyak lokasi, file berubah, file dipindah/dihapus.
+
+### Windows acceptance test (dijalankan user)
+| # | Langkah | Hasil yang diharapkan |
+|---|---|---|
+| W1 | Instalasi sesuai README bagian Windows | `uv --version`, `node --version`, `tesseract --list-langs` (memuat `eng`, `ind`) berhasil |
+| W2 | `cd backend; uv sync` | Python 3.13 dipakai/diunduh otomatis, tanpa error |
+| W3 | `scripts\check.ps1` | `ALL CHECKS PASSED` (test symlink boleh *skipped*) |
+| W4 | `scripts\dev.ps1`, buka http://127.0.0.1:3000 | Status Normal untuk Database dan Tesseract |
+| W5 | Ctrl+C di jendela dev | Kedua proses berhenti; `scripts\stop.ps1` melaporkan port 8000 dan 3000 bebas |
+| W6 | Jalankan ulang `dev.ps1` | Instance ID sama dengan sebelumnya |
+| W7 | Matikan hanya backend (tutup/stop) lalu muat ulang UI | "Backend tidak terhubung" |
+
+**Belum diuji di Windows oleh saya**: lingkungan pengembangan saya Linux tanpa PowerShell, jadi skrip `.ps1` hanya ditinjau manual.
+
 ### Pekerjaan berikutnya
-- Review M1 oleh user + ChatGPT; uji di laptop Windows.
-- Milestone 2 — UI Skeleton.
+- Final review via PR; Windows acceptance test W1–W7.
+- Milestone 2 — UI Skeleton (setelah review M1 dan Windows test lulus).
 
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
