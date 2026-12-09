@@ -35,7 +35,7 @@ CLI satu file: satu dokumen masuk, satu Markdown keluar.
 | OCR gagal → dokumen gagal | Gagal per halaman → dokumen `partial`; retry per halaman dengan batas | Satu halaman rusak tidak boleh membuang 100 halaman lain |
 | Hasil di memori, ditulis di akhir | Checkpoint per halaman (`documents/<id>/pages/NNNN.txt`), Markdown dirakit di akhir, tulis atomik | Recovery setelah crash/mati listrik |
 | Tanpa timeout | Timeout per halaman OCR | Halaman macet tidak menahan batch |
-| Mengubah `os.environ["PATH"]` saat runtime | Lokasi dari `DPRS_TESSERACT_CMD` + auto-discovery; diverifikasi oleh `/health` | Konfigurasi eksplisit dan teruji |
+| Mengubah `os.environ["PATH"]` saat runtime | Lokasi dari `DPRS_TESSERACT_CMD` / `DPRS_TESSDATA_DIR` di `.env`, diteruskan langsung ke engine; PATH tidak diubah | Persyaratan user: tanpa perubahan PATH global, tanpa Admin (ENVIRONMENT.md) |
 | Dua format output (PyMuPDF vs MarkItDown) tergantung ada/tidaknya OCR | **Satu format** `dprs.document/1` untuk semua dokumen | Konsistensi untuk review, ekspor, dan DESKON |
 | Konversi ulang dengan MarkItDown untuk PDF digital | Tidak dipakai (lihat §5) | Proses ganda, dependensi berat, format tidak konsisten |
 | Hanya metode per halaman | Metode + alasan + sinyal deteksi + confidence per halaman | Dapat diaudit dan dikalibrasi |
@@ -102,7 +102,7 @@ Mode `off`: langkah 2, 3, dan 7 tidak di-OCR; halaman ditandai `needs_ocr=true` 
 | Overhead | spawn proses per halaman (~ms) | lebih kecil |
 | Versi Tesseract | sesuai instalasi | sesuai yang tertanam di MuPDF |
 
-Usulan: tetap **CLI** sebagai default (timeout, isolasi, confidence), dan benchmark keduanya pada sampel yang sama di awal M4. Keputusan dicatat sebagai ADR baru.
+**Keputusan user (2026-12-09):** engine belum ditetapkan. Keduanya dibenchmark di awal M4 di laptop user, memakai instalasi Tesseract yang sudah ada, dari aspek kualitas OCR, RAM, kecepatan, stabilitas batch, timeout/recovery, dan kemudahan instalasi tanpa Administrator. Hasilnya menetapkan engine utama dan fallback (lihat `docs/ENVIRONMENT.md` §4). Processor dibuat agar engine dapat dipilih lewat konfigurasi.
 
 **b. MarkItDown:** tidak dijadikan dependensi. Fungsinya untuk PDF sudah dicakup PyMuPDF, dan `markitdown[all]` menarik banyak dependensi. Dapat dievaluasi ulang jika kelak DPRS perlu memproses format lain (DOCX/XLSX).
 
