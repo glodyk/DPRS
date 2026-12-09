@@ -1,0 +1,40 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from fastapi import APIRouter, Response, status
+
+from app import __version__
+from app.api.deps import SessionDep, SettingsDep
+from app.core.config import API_VERSION, SERVICE_NAME
+from app.schemas.system import HealthComponents, HealthResponse, HealthState
+from app.services.system import check_database, detect_tesseract
+
+router = APIRouter(tags=["system"])
+
+
+@router.get(
+    "/health",
+    response_model=HealthResponse,
+    summary="Service health",
+    responses={503: {"model": HealthResponse, "description": "A required component failed"}},
+)
+def health(session: SessionDep, settings: SettingsDep, response: Response) -> HealthResponse:
+    database = check_database(session)
+    tesseract = detect_tesseract(settings.tesseract_cmd, settings.ocr_lang)
+
+    overall: HealthState = "ok"
+    if database.status == "error":
+        overall = "error"
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    elif tesseract.status != "ok":
+        overall = "degraded"
+
+    return HealthResponse(
+        status=overall,
+        service=SERVICE_NAME,
+        version=__version__,
+        api_version=API_VERSION,
+        time=datetime.now().astimezone().isoformat(timespec="seconds"),
+        components=HealthComponents(database=database, tesseract=tesseract),
+    )

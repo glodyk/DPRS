@@ -1,6 +1,6 @@
 # DPRS — Architecture
 
-Status: DRAF v0.2 (menunggu persetujuan, belum ada kode). Repo: github.com/glodyk/DPRS
+Status: v0.3 (disetujui 2026-12-09; M1 diimplementasikan). Repo: github.com/glodyk/DPRS
 Terakhir diperbarui: 2026-12-09
 
 Dokumen ini mencatat keputusan arsitektur (ADR ringkas). Setiap perubahan arsitektur ditambahkan sebagai ADR baru dengan alasan; ADR lama tidak dihapus, hanya ditandai "digantikan oleh ADR-xx".
@@ -52,6 +52,9 @@ PDF sumber: dibaca langsung dari folder input (read-only)
 | ADR-20 | Storage hasil dikunci per `document_id` (`data/documents/<document_id>/`), bukan per nama RS | Nama RS/folder bisa berubah; ID tidak. Akses dari luar hanya via API | Usulan |
 | ADR-21 | `instance_id` (UUID) dibuat saat instalasi pertama, dilaporkan di `/system/info` | DESKON dapat membedakan beberapa instalasi DPRS | Usulan |
 | ADR-22 | Auth, webhook, `external_ref` ditunda ke fase integrasi | Hindari kompleksitas sebelum diperlukan | Usulan |
+| ADR-23 | Validasi konfigurasi menolak `DPRS_HOST` non-loopback | Mencegah data medis terekspos karena salah konfigurasi; dibuka ulang secara sadar di fase integrasi | Diterapkan M1 |
+| ADR-24 | Frontend memakai font sistem (tanpa `next/font/google`); telemetri Next.js dimatikan di `predev`/`prebuild` | Build dan jalan offline, tanpa permintaan ke layanan eksternal | Diterapkan M1 |
+| ADR-25 | `/health` tidak menampilkan path absolut data dir (hanya di log startup) | Konsisten dengan aturan "path absolut tidak keluar dari API" | Diterapkan M1 (menyimpang dari draf §7 tugas 1.6) |
 
 ## 4. Alur pemrosesan
 1. **Scan**: user memberi path folder input → backend menelusuri rekursif → setiap PDF dicatat (path relatif, ukuran, mtime, hash dihitung saat antre) → metadata RS dan jenis layanan dari nama folder (dengan tabel alias) → nomor SEP dari nama file bila cocok pola.
@@ -87,4 +90,5 @@ DPRS_DATA_DIR/                      (default ./data, di luar git)
 | Tanggal | Perubahan | Alasan |
 |---|---|---|
 | 2026-12-09 | Draf awal | Inisiasi proyek |
+| 2026-12-09 | ADR-23…25 dari implementasi M1 | Temuan saat implementasi |
 | 2026-12-09 | ADR-16…22: integration-ready untuk DESKON, API v1, UUIDv7, storage per document_id | Arahan user tentang ekosistem DESKON |

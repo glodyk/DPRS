@@ -3,13 +3,13 @@
 Terakhir diperbarui: 2026-12-09
 
 ## Status saat ini
-**Fase: Milestone 1 — Project Foundation (sedang dikerjakan).** Rancangan disetujui 2026-12-09.
+**Fase: Milestone 1 — Project Foundation selesai, menunggu review** (branch `milestone-1-foundation`). Rancangan disetujui 2026-12-09.
 
 ## Milestone
 | # | Milestone | Status | Kriteria penerimaan |
 |---|---|---|---|
 | 0 | Analisis & rancangan | ✅ Disetujui | `ANALISIS_AWAL.md`, `ARCHITECTURE.md`, `DATABASE.md` disetujui |
-| 1 | Project Foundation | 🟡 Dikerjakan | Lihat `ANALISIS_AWAL.md` §7 (10 kriteria) |
+| 1 | Project Foundation | 🟡 Selesai, menunggu review | Lihat `ANALISIS_AWAL.md` §7 (10 kriteria) |
 | 2 | UI Skeleton | ⚪ | Semua halaman modul dapat dinavigasi, data dummy jelas ditandai |
 | 3 | Input Manager | ⚪ | Scan folder rekursif, metadata RS/layanan/SEP, tanda "dicurigai", daftar sebelum proses |
 | 4 | Processing Engine | ⚪ | Native/OCR per halaman, antrean, worker adaptif, retry, recovery setelah kill proses |
@@ -27,9 +27,61 @@ Terakhir diperbarui: 2026-12-09
 - Asumsi A-01…A-10
 - Lisensi PyMuPDF bila didistribusikan — Q-16
 
+## Laporan Milestone 1 — Project Foundation (2026-12-09)
+
+### Ringkasan implementasi
+- **Backend** (`backend/`): FastAPI app factory dengan lifespan (buat layout data dir, bersihkan `temp/`, logging, migrasi Alembic otomatis, engine SQLite WAL). Konfigurasi `pydantic-settings` (prefix `DPRS_`, `.env` opsional, path relatif terhadap root repo, host wajib loopback). Error RFC 9457 untuk 404/405/422/500 dan error domain.
+- **Standar integrasi:** `core/ids.py` (UUIDv7 RFC 9562, monoton, tanpa dependensi), `core/storage.py` (path resolver per `document_id`, penolakan path traversal termasuk via symlink, tulis atomik), `GET /api/v1/system/info` dengan `instance_id` yang dibuat sekali di migrasi pertama, OpenAPI diekspor ke `docs/openapi.json`.
+- **Health:** `GET /api/v1/health` memeriksa database (`SELECT 1`) dan Tesseract (versi + bahasa; hasil di-cache 60 detik). Tesseract tidak ada atau bahasa kurang → `degraded`, aplikasi tetap jalan.
+- **Database:** migrasi `0001_initial` membuat `app_meta` dan `settings`.
+- **Frontend** (`frontend/`): Next.js 16.5 + React 19 + TypeScript strict + Tailwind 4. Halaman status backend (polling 5 detik) dengan klien API bertipe; tampilan khusus "Backend tidak terhubung". Font sistem (tanpa unduhan eksternal), telemetri dimatikan.
+- **Script:** `scripts/dev.sh`, `scripts/dev.ps1`, `scripts/check.sh`.
+
+### Hasil testing
+| Pemeriksaan | Hasil |
+|---|---|
+| pytest (unit + integrasi) | **40 lulus**, 0 gagal |
+| ruff check + format | lulus |
+| mypy `--strict` (app + tests) | lulus, 39 file |
+| OpenAPI `docs/openapi.json` sinkron | lulus |
+| eslint | lulus |
+| `tsc --noEmit` (setelah `next typegen`) | lulus |
+| `next build` | lulus |
+| Uji manual: `scripts/dev.sh` + curl + browser headless | health `ok` (Tesseract 5.3.4, `ind`+`eng`), system/info, 404 problem+json, CORS, UI normal dan UI saat backend mati (lihat `docs/screenshots/`) |
+
+Lingkungan uji: Linux (Ubuntu 24.04), Python 3.13, Node 22, Tesseract 5.3.4. **Belum diuji di Windows** (`scripts/dev.ps1`).
+
+### Kriteria penerimaan
+| # | Kriteria | Status |
+|---|---|---|
+| 1 | Clone → README → jalan tanpa ubah kode | ✅ di Linux. ⚠️ Windows belum diuji |
+| 2 | `/api/v1/health` 200 dengan status, versi, database, Tesseract | ✅ |
+| 3 | Tanpa Tesseract → `degraded`, app tetap jalan | ✅ (test) |
+| 4 | UI menampilkan status; backend mati → "Backend tidak terhubung" | ✅ (screenshot) |
+| 5 | SQLite di `DPRS_DATA_DIR`; migrasi idempoten | ✅ (test) |
+| 6 | Tanpa path absolut di kode; konfigurasi via `.env` | ✅ |
+| 7 | Backend hanya listen di `127.0.0.1` | ✅ (validasi + test) |
+| 8 | pytest, lint, typecheck lulus | ✅ |
+| 9 | `data/`, `.env`, `.venv`, `node_modules` tidak ter-commit | ✅ |
+| 10 | PROJECT_STATUS diperbarui | ✅ |
+| 11 | system/info: `v1`, `dprs.document/1`, `instance_id` tetap setelah restart | ✅ (test) |
+| 12 | Error `application/problem+json` | ✅ (test 404, 405) |
+| 13 | UUIDv7: format, versi, urutan, unik 100.000; traversal ditolak | ✅ (test) |
+| 14 | `docs/openapi.json` sinkron | ✅ (test) |
+| 15 | Tidak ada referensi ke DESKON di kode | ✅ |
+
+### Penyimpangan dari rencana
+- Health tidak menampilkan path data dir (ADR-25); path dicetak di log startup.
+- Tidak ada unit test frontend di M1 (cukup lint, typecheck, build, uji browser). Diusulkan menambah test komponen saat M2 ketika UI mulai bertambah.
+
+### Pekerjaan berikutnya
+- Review M1 oleh user + ChatGPT; uji di laptop Windows.
+- Milestone 2 — UI Skeleton.
+
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-09 | Milestone 1 diimplementasikan dan diuji | backend/, frontend/, scripts/, docs/ | 40 test + lint/type/build lulus |
 | 2026-12-09 | Rancangan + A-11 disetujui; referensi DESKON dicatat; M1 dimulai | docs | – |
 | 2026-12-09 | Repo ditetapkan: github.com/glodyk/DPRS (masih kosong). Rancangan integration-ready DESKON: API v1, UUIDv7, standar metadata/Markdown, storage per document_id | `ARCHITECTURE.md`, `API.md`, `DOCUMENT_STANDARD.md`, `INTEGRATION.md`, `DATABASE.md`, `ANALISIS_AWAL.md` | – |
 | 2026-12-09 | Keputusan: cek kelengkapan + rekap matching masuk ruang lingkup, setelah M5 | `PROJECT_STATUS.md`, `DATABASE.md` | – |
