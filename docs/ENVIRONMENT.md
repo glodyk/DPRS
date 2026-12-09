@@ -59,3 +59,4 @@ Hasil: ADR baru yang menetapkan **engine utama** dan, bila perlu, **fallback** (
 | Python | ≥ 3.13 | `backend/pyproject.toml` (`requires-python`), `backend/.python-version` |
 | Node.js | ≥ 22 LTS | README |
 | Tesseract | 5.x (yang sudah terpasang) | Health check melaporkan versi |
+| DuckDB | **tepat 2.0.1** (LTS) | `backend/pyproject.toml` + `backend/uv.lock`; dipasang ke `.venv` DPRS tanpa Admin (wheel `abi3 win_amd64`) |

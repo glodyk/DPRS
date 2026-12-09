@@ -5,7 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, Response, status
 
 from app import __version__
-from app.api.deps import SessionDep, SettingsDep
+from app.api.deps import DatabaseDep, SettingsDep, WriterDep
 from app.core.config import API_VERSION, SERVICE_NAME
 from app.schemas.system import HealthComponents, HealthResponse, HealthState
 from app.services.system import check_database, detect_tesseract
@@ -19,8 +19,10 @@ router = APIRouter(tags=["system"])
     summary="Service health",
     responses={503: {"model": HealthResponse, "description": "A required component failed"}},
 )
-def health(session: SessionDep, settings: SettingsDep, response: Response) -> HealthResponse:
-    database = check_database(session)
+def health(
+    db: DatabaseDep, writer: WriterDep, settings: SettingsDep, response: Response
+) -> HealthResponse:
+    database = check_database(db, writer)
     tesseract = detect_tesseract(settings.tesseract_cmd, settings.ocr_lang)
 
     overall: HealthState = "ok"

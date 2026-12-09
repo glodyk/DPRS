@@ -2,7 +2,7 @@
 
 Precedence: defaults in this file < environment variables (prefix ``DPRS_``) < ``.env`` file
 at the repository root. Runtime-editable settings (from the Settings UI) will live in the
-``settings`` table from a later milestone.
+``settings`` table (DuckDB) from a later milestone.
 
 Relative paths are resolved against the repository root, so no absolute path is hardcoded.
 """
@@ -10,6 +10,7 @@ Relative paths are resolved against the repository root, so no absolute path is 
 from __future__ import annotations
 
 import ipaddress
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -24,6 +25,9 @@ BACKEND_DIR = REPO_ROOT / "backend"
 API_VERSION = "v1"
 DOCUMENT_SCHEMA = "dprs.document/1"
 SERVICE_NAME = "dprs"
+
+
+_MEMORY_LIMIT_RE = re.compile(r"\d+(\.\d+)?(KB|MB|GB|TB|KiB|MiB|GiB|TiB)", re.IGNORECASE)
 
 
 class Settings(BaseSettings):
@@ -42,6 +46,11 @@ class Settings(BaseSettings):
         default=["http://localhost:3000", "http://127.0.0.1:3000"],
         description="Frontend origins allowed to call the API.",
     )
+    db_memory_limit: str = Field(
+        default="1GB",
+        description="DuckDB memory_limit, e.g. 512MB, 1GB, 2GiB. Leaves RAM for OCR workers.",
+    )
+    db_threads: int = Field(default=2, ge=1, le=64, description="DuckDB worker threads.")
     tesseract_cmd: str = Field(default="tesseract", description="Tesseract executable or path.")
     ocr_lang: str = Field(default="ind+eng", description="Tesseract language(s), '+' separated.")
 
@@ -52,6 +61,16 @@ class Settings(BaseSettings):
         if not path.is_absolute():
             path = REPO_ROOT / path
         return path.resolve()
+
+    @field_validator("db_memory_limit")
+    @classmethod
+    def _memory_limit_format(cls, value: str) -> str:
+        normalized = value.strip().replace(" ", "")
+        if not _MEMORY_LIMIT_RE.fullmatch(normalized):
+            raise ValueError(
+                f"DPRS_DB_MEMORY_LIMIT must look like 512MB, 1GB or 2GiB, got {value!r}"
+            )
+        return normalized
 
     @field_validator("host")
     @classmethod
@@ -70,11 +89,7 @@ class Settings(BaseSettings):
 
     @property
     def database_path(self) -> Path:
-        return self.data_dir / "dprs.sqlite3"
-
-    @property
-    def database_url(self) -> str:
-        return f"sqlite:///{self.database_path.as_posix()}"
+        return self.data_dir / "dprs.duckdb"
 
 
 @lru_cache

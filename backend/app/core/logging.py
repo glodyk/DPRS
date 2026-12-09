@@ -34,7 +34,6 @@ def setup_logging(level: str, logs_dir: Path) -> None:
             "root": {"level": level, "handlers": ["console", "file"]},
             "loggers": {
                 "uvicorn.access": {"level": "WARNING"},
-                "alembic": {"level": "WARNING"},
             },
         }
     )

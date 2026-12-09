@@ -12,6 +12,15 @@ class ComponentHealth(BaseModel):
     detail: str | None = None
 
 
+class DatabaseHealth(ComponentHealth):
+    engine: str = "duckdb"
+    version: str | None = Field(default=None, description="DuckDB library version")
+    schema_version: int | None = None
+    memory_limit: str | None = None
+    threads: int | None = None
+    writer_running: bool = False
+
+
 class TesseractHealth(ComponentHealth):
     version: str | None = None
     languages: list[str] = Field(default_factory=list)
@@ -20,7 +29,7 @@ class TesseractHealth(ComponentHealth):
 
 
 class HealthComponents(BaseModel):
-    database: ComponentHealth
+    database: DatabaseHealth
     tesseract: TesseractHealth
 
 
@@ -40,3 +49,17 @@ class SystemInfo(BaseModel):
     document_schema: str
     instance_id: str = Field(description="UUIDv7 of this installation; stable across restarts")
     capabilities: list[str]
+
+
+class SnapshotRequest(BaseModel):
+    format: Literal["duckdb", "parquet"] = Field(
+        default="duckdb",
+        description="duckdb: one .duckdb file (DuckDB 2.0.x); parquet: EXPORT DATABASE folder",
+    )
+
+
+class SnapshotResponse(BaseModel):
+    snapshot_id: str
+    format: Literal["duckdb", "parquet"]
+    location: str = Field(description="Relative to the DPRS data directory")
+    files: list[str]

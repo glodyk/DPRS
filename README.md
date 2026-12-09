@@ -92,9 +92,21 @@ bash scripts/check.sh                     # seluruh pemeriksaan
 cd backend && uv run python -m app     # API  → http://127.0.0.1:8000/api/v1/docs
 cd frontend && npm run dev             # UI   → http://127.0.0.1:3000
 ```
-Database SQLite dan folder data dibuat otomatis di `data/` (atau `DPRS_DATA_DIR`) saat backend pertama kali berjalan; migrasi dijalankan otomatis. Telemetri Next.js dimatikan otomatis oleh `npm run dev`/`build`.
+Database DuckDB (`data/dprs.duckdb`) dan folder data dibuat otomatis di `data/` (atau `DPRS_DATA_DIR`) saat backend pertama kali berjalan; migrasi dijalankan otomatis (dengan backup otomatis bila sudah ada data). Telemetri Next.js dimatikan otomatis oleh `npm run dev`/`build`.
 
 Setelah mengubah API, perbarui kontrak: `cd backend && uv run python scripts/export_openapi.py`.
+
+## Database (DuckDB)
+- Versi DuckDB dipatok (`duckdb==2.0.1`) dan dipasang ke `backend/.venv` oleh `uv sync`; tidak memakai/mengubah DuckDB lain di laptop.
+- Batas sumber daya di `.env`: `DPRS_DB_MEMORY_LIMIT` (default `1GB`), `DPRS_DB_THREADS` (default `2`).
+- **Selama DPRS berjalan, `data/dprs.duckdb` terkunci** dan tidak bisa dibuka tool lain. Untuk analisis: tombol **Buat snapshot** di UI (hasil di `data/snapshots/`), atau hentikan DPRS lalu buka file langsung.
+- Perintah saat backend **mati** (dari folder `backend`):
+  ```
+  uv run python -m app.cli info                       # versi DuckDB, versi skema, instance_id
+  uv run python -m app.cli snapshot [--format parquet]
+  uv run python -m app.cli backup
+  ```
+- Detail, prosedur upgrade, dan pemulihan: [docs/DATABASE.md](docs/DATABASE.md).
 
 ## Troubleshooting
 | Gejala | Penyebab & solusi |
@@ -105,10 +117,12 @@ Setelah mengubah API, perbarui kontrak: `cd backend && uv run python scripts/exp
 | Status Tesseract "Terbatas" | `DPRS_TESSERACT_CMD` belum diisi/salah, atau bahasa `ind` tidak ada di `tessdata`. Periksa path di `.env` dan `--list-langs`. Jangan ubah PATH global. |
 | `port 8000 sudah dipakai` | Jalankan `scripts\stop.ps1` |
 | `DPRS_HOST must be a loopback address` | Disengaja: DPRS hanya boleh listen di `127.0.0.1` |
+| `Database sedang dipakai proses lain` | DPRS lain masih berjalan, atau file dibuka DuckDB CLI/DBeaver. Tutup proses tersebut; jalankan `scripts\\stop.ps1` |
+| Database tidak dapat dibuka setelah memakai DuckDB versi lain | Pulihkan dari `data/backups/` (lihat docs/DATABASE.md) |
 
 ## Struktur
 ```
-backend/    FastAPI (app/api, core, db, models, schemas, services, processors), migrasi Alembic, tests
+backend/    FastAPI (app/api, core, db, repositories, schemas, services, processors), migrations/*.sql, tests
 frontend/   Next.js + TypeScript + Tailwind
 docs/       Arsitektur, database, API, standar dokumen, integrasi, status, openapi.json
 scripts/    dev.sh, check.sh (Linux/macOS); dev.ps1, stop.ps1, check.ps1 (Windows)
@@ -118,7 +132,7 @@ data/       Runtime (diabaikan git)
 ## Dokumentasi
 - [Analisis awal & rencana](docs/ANALISIS_AWAL.md)
 - [Arsitektur (ADR)](docs/ARCHITECTURE.md)
-- [Database](docs/DATABASE.md)
+- [Database (DuckDB)](docs/DATABASE.md) · [Evaluasi DuckDB](docs/DUCKDB_EVALUATION.md)
 - [API](docs/API.md) · [openapi.json](docs/openapi.json)
 - [Standar dokumen: document_id, metadata, Markdown](docs/DOCUMENT_STANDARD.md)
 - [Strategi integrasi DESKON](docs/INTEGRATION.md)

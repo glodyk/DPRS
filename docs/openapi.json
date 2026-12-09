@@ -1,7 +1,7 @@
 {
   "components": {
     "schemas": {
-      "ComponentHealth": {
+      "DatabaseHealth": {
         "properties": {
           "detail": {
             "anyOf": [
@@ -14,6 +14,33 @@
             ],
             "title": "Detail"
           },
+          "engine": {
+            "default": "duckdb",
+            "title": "Engine",
+            "type": "string"
+          },
+          "memory_limit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Limit"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
           "status": {
             "enum": [
               "ok",
@@ -22,18 +49,59 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "threads": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threads"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "DuckDB library version",
+            "title": "Version"
+          },
+          "writer_running": {
+            "default": false,
+            "title": "Writer Running",
+            "type": "boolean"
           }
         },
         "required": [
           "status"
         ],
-        "title": "ComponentHealth",
+        "title": "DatabaseHealth",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
         "type": "object"
       },
       "HealthComponents": {
         "properties": {
           "database": {
-            "$ref": "#/components/schemas/ComponentHealth"
+            "$ref": "#/components/schemas/DatabaseHealth"
           },
           "tesseract": {
             "$ref": "#/components/schemas/TesseractHealth"
@@ -88,6 +156,58 @@
           "components"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "SnapshotRequest": {
+        "properties": {
+          "format": {
+            "default": "duckdb",
+            "description": "duckdb: one .duckdb file (DuckDB 2.0.x); parquet: EXPORT DATABASE folder",
+            "enum": [
+              "duckdb",
+              "parquet"
+            ],
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "title": "SnapshotRequest",
+        "type": "object"
+      },
+      "SnapshotResponse": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "format": {
+            "enum": [
+              "duckdb",
+              "parquet"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "location": {
+            "description": "Relative to the DPRS data directory",
+            "title": "Location",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "title": "Snapshot Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "format",
+          "location",
+          "files"
+        ],
+        "title": "SnapshotResponse",
         "type": "object"
       },
       "SystemInfo": {
@@ -192,6 +312,46 @@
         ],
         "title": "TesseractHealth",
         "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
       }
     }
   },
@@ -249,6 +409,54 @@
           }
         },
         "summary": "Service identity and capabilities",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/system/snapshots": {
+      "post": {
+        "operationId": "create_db_snapshot_api_v1_system_snapshots_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SnapshotRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnapshotResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create a consistent database snapshot for analysis outside DPRS",
         "tags": [
           "system"
         ]

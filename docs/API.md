@@ -13,8 +13,9 @@ Status: DRAF v0.1. Spesifikasi lengkap dihasilkan otomatis oleh FastAPI (`/api/v
 ## Endpoint per milestone
 | Milestone | Method & path | Fungsi |
 |---|---|---|
-| M1 ✅ | `GET /api/v1/health` | Status keseluruhan + komponen `database` dan `tesseract` (versi, bahasa terpasang/kurang). `200` untuk `ok`/`degraded`, `503` bila database gagal |
+| M1 ✅ | `GET /api/v1/health` | Status keseluruhan + komponen `database` (engine, versi DuckDB, versi skema, memory_limit, threads, writer_running) dan `tesseract` (versi, bahasa terpasang/kurang). `200` untuk `ok`/`degraded`, `503` bila database/writer gagal |
 | M1 ✅ | `GET /api/v1/system/info` | `service: "dprs"`, `version`, `api_version`, `document_schema: "dprs.document/1"`, `instance_id`, `capabilities: [...]` |
+| M1 ✅ | `POST /api/v1/system/snapshots` | Snapshot konsisten database (`{"format": "duckdb"|"parquet"}`) → `201` dengan `snapshot_id`, `location` relatif terhadap data dir, `files` |
 | M3 | `POST /api/v1/sources` · `GET /api/v1/sources` | Daftarkan/list folder input |
 | M3 | `POST /api/v1/sources/{source_id}/scan` | Scan rekursif |
 | M3 | `GET /api/v1/fs/browse?path=` | Folder browser untuk UI (hanya lokal) |

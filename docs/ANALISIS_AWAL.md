@@ -1,5 +1,7 @@
 # DPRS — Analisis Awal & Rancangan Milestone 1
 
+> **Catatan (2026-12-09):** dokumen ini adalah analisis awal. Keputusan selanjutnya menggantikan sebagian isinya: database memakai **DuckDB**, bukan SQLite/SQLAlchemy/Alembic (ADR-04), dan engine OCR ditentukan lewat benchmark M4 (ADR-11). Lihat `ARCHITECTURE.md` untuk keputusan terkini.
+
 Status: **DRAF v3 untuk direview** (belum ada kode aplikasi; sudah memasukkan analisis video)
 Tanggal: 9 Desember 2026
 Penyusun: Claude (Software Architect / Tech Lead)

@@ -3,7 +3,7 @@
 Terakhir diperbarui: 2026-12-09
 
 ## Status saat ini
-**Fase: Milestone 1 — Project Foundation selesai, menunggu review** (branch `milestone-1-foundation`). Rancangan disetujui 2026-12-09.
+**Fase: Milestone 1 — Project Foundation (revisi DuckDB) selesai, menunggu review ulang dan Windows acceptance test** (PR #1, branch `milestone-1-foundation`). Rancangan disetujui 2026-12-09.
 
 ## Milestone
 | # | Milestone | Status | Kriteria penerimaan |
@@ -27,81 +27,97 @@ Terakhir diperbarui: 2026-12-09
 - Asumsi A-01…A-10
 - Lisensi PyMuPDF bila didistribusikan — Q-16
 
-## Laporan Milestone 1 — Project Foundation (2026-12-09)
+## Laporan Milestone 1 — Project Foundation (revisi DuckDB, 2026-12-09)
 
 ### Ringkasan implementasi
-- **Backend** (`backend/`): FastAPI app factory dengan lifespan (buat layout data dir, bersihkan `temp/`, logging, migrasi Alembic otomatis, engine SQLite WAL). Konfigurasi `pydantic-settings` (prefix `DPRS_`, `.env` opsional, path relatif terhadap root repo, host wajib loopback). Error RFC 9457 untuk 404/405/422/500 dan error domain.
-- **Standar integrasi:** `core/ids.py` (UUIDv7 RFC 9562, monoton, tanpa dependensi), `core/storage.py` (path resolver per `document_id`, penolakan path traversal termasuk via symlink, tulis atomik), `GET /api/v1/system/info` dengan `instance_id` yang dibuat sekali di migrasi pertama, OpenAPI diekspor ke `docs/openapi.json`.
-- **Health:** `GET /api/v1/health` memeriksa database (`SELECT 1`) dan Tesseract (versi + bahasa; hasil di-cache 60 detik). Tesseract tidak ada atau bahasa kurang → `degraded`, aplikasi tetap jalan.
-- **Database:** migrasi `0001_initial` membuat `app_meta` dan `settings`.
-- **Frontend** (`frontend/`): Next.js 16.5 + React 19 + TypeScript strict + Tailwind 4. Halaman status backend (polling 5 detik) dengan klien API bertipe; tampilan khusus "Backend tidak terhubung". Font sistem (tanpa unduhan eksternal), telemetri dimatikan.
-- **Script:** `scripts/dev.sh`, `scripts/dev.ps1`, `scripts/check.sh`.
+- **Backend** (`backend/`): FastAPI app factory dengan lifespan: layout data dir, bersihkan `temp/`, logging, buka DuckDB, migrasi otomatis (dengan backup), start `DatabaseWriter`. Saat berhenti: writer menghabiskan antrean, `CHECKPOINT`, file DB dilepas.
+- **Database DuckDB 2.0.1** (menggantikan SQLite/SQLAlchemy/Alembic): `db/connection.py` (pengaturan, pesan jelas bila file terkunci/versi tidak cocok), `db/migrations.py` (migrasi SQL + checksum + backup otomatis), `db/writer.py` (penulis tunggal, commit berkelompok, task gagal tidak membatalkan task lain), `db/snapshot.py` (snapshot DuckDB/Parquet konsisten), `repositories/app_meta.py`, `migrations/0001_initial.sql`.
+- **Konfigurasi:** `pydantic-settings` (prefix `DPRS_`), `DPRS_DB_MEMORY_LIMIT`, `DPRS_DB_THREADS` tervalidasi; host wajib loopback.
+- **API:** `GET /api/v1/health` (database: versi DuckDB, versi skema, memory_limit, threads, writer; Tesseract), `GET /api/v1/system/info` (`instance_id` stabil), `POST /api/v1/system/snapshots`. Error RFC 9457. OpenAPI di `docs/openapi.json`.
+- **CLI** (backend mati): `python -m app.cli info | snapshot | backup`. `python -m app` menolak start dengan pesan jelas bila DB sedang dipakai.
+- **Standar integrasi:** UUIDv7, storage resolver (termasuk `backups/`, `snapshots/`).
+- **Frontend:** status backend (info DuckDB) + tombol **Buat snapshot**; "Backend tidak terhubung" bila backend mati.
+- **Skrip:** `dev.sh`, `check.sh`, `dev.ps1`, `stop.ps1`, `check.ps1`.
 
-### Hasil testing
+### Hasil testing (Linux, Python 3.13.18, Node 22, Tesseract 5.3.4, DuckDB 2.0.1)
 | Pemeriksaan | Hasil |
 |---|---|
-| pytest (unit + integrasi) | **40 lulus**, 0 gagal |
-| ruff check + format | lulus |
-| mypy `--strict` (app + tests) | lulus, 39 file |
-| OpenAPI `docs/openapi.json` sinkron | lulus |
-| eslint | lulus |
-| `tsc --noEmit` (setelah `next typegen`) | lulus |
-| `next build` | lulus |
-| Uji manual: `scripts/dev.sh` + curl + browser headless | health `ok` (Tesseract 5.3.4, `ind`+`eng`), system/info, 404 problem+json, CORS, UI normal dan UI saat backend mati (lihat `docs/screenshots/`) |
+| pytest | **64 lulus**, dijalankan 3× berturut-turut tanpa flakiness |
+| ruff, mypy `--strict` (app + tests) | lulus |
+| OpenAPI sinkron, eslint, `tsc`, `next build` | lulus |
+| Uji manual | health `ok`; instance kedua ditolak dengan pesan jelas; snapshot dari UI; `kill -9` backend lalu start ulang → data dan `instance_id` utuh; CLI `info` setelah backend berhenti |
 
-Lingkungan uji: Linux (Ubuntu 24.04), Python 3.13, Node 22, Tesseract 5.3.4. **Belum diuji di Windows** (`scripts/dev.ps1`).
+Cakupan test database: pengaturan memory/threads/ekstensi; migrasi baru, idempoten, backup sebelum migrasi, rollback migrasi gagal, checksum, DB lebih baru dari kode, celah nomor migrasi; lock lintas proses (terbuka → ditolak, ditutup → bisa dibuka); 8 thread × 100 tulis pada baris yang sama tanpa konflik melalui writer; task gagal dalam kelompok; stop menghabiskan antrean; crash keras (`os._exit`) dengan transaksi belum di-commit; snapshot DuckDB dan Parquet saat aplikasi berjalan; CLI saat aplikasi berjalan dan mati.
+
+**Hasil di Linux bukan bukti penerimaan di Windows.** Skrip `.ps1` dan perilaku DuckDB di Windows belum dijalankan oleh saya; lihat W1–W12.
 
 ### Kriteria penerimaan
 | # | Kriteria | Status |
 |---|---|---|
-| 1 | Clone → README → jalan tanpa ubah kode | ✅ di Linux. ⚠️ Windows belum diuji |
+| 1 | Clone → README → jalan tanpa ubah kode | ✅ Linux. ⏳ Windows (W1–W12) |
 | 2 | `/api/v1/health` 200 dengan status, versi, database, Tesseract | ✅ |
 | 3 | Tanpa Tesseract → `degraded`, app tetap jalan | ✅ (test) |
-| 4 | UI menampilkan status; backend mati → "Backend tidak terhubung" | ✅ (screenshot) |
-| 5 | SQLite di `DPRS_DATA_DIR`; migrasi idempoten | ✅ (test) |
+| 4 | UI status; backend mati → "Backend tidak terhubung" | ✅ |
+| 5 | Database di `DPRS_DATA_DIR`; migrasi idempoten | ✅ DuckDB (test) |
 | 6 | Tanpa path absolut di kode; konfigurasi via `.env` | ✅ |
-| 7 | Backend hanya listen di `127.0.0.1` | ✅ (validasi + test) |
+| 7 | Backend hanya listen di `127.0.0.1` | ✅ |
 | 8 | pytest, lint, typecheck lulus | ✅ |
 | 9 | `data/`, `.env`, `.venv`, `node_modules` tidak ter-commit | ✅ |
 | 10 | PROJECT_STATUS diperbarui | ✅ |
-| 11 | system/info: `v1`, `dprs.document/1`, `instance_id` tetap setelah restart | ✅ (test) |
-| 12 | Error `application/problem+json` | ✅ (test 404, 405) |
-| 13 | UUIDv7: format, versi, urutan, unik 100.000; traversal ditolak | ✅ (test) |
-| 14 | `docs/openapi.json` sinkron | ✅ (test) |
+| 11 | `instance_id` tetap setelah restart | ✅ (test + kill -9) |
+| 12 | Error `application/problem+json` | ✅ |
+| 13 | UUIDv7 & penolakan path traversal | ✅ |
+| 14 | `docs/openapi.json` sinkron | ✅ |
 | 15 | Tidak ada referensi ke DESKON di kode | ✅ |
+| 16 | DuckDB dipatok tepat; memory/threads via env | ✅ |
+| 17 | Satu jalur penulisan DB, worker tetap bisa paralel | ✅ writer + test 8 thread |
+| 18 | Snapshot konsisten saat berjalan; akses langsung setelah berhenti | ✅ (test) |
+| 19 | Backup otomatis sebelum migrasi + prosedur pemulihan terdokumentasi | ✅ (test + DATABASE.md) |
 
-### Penyimpangan dari rencana
-- Health tidak menampilkan path data dir (ADR-25); path dicetak di log startup.
-- Tidak ada unit test frontend di M1 (cukup lint, typecheck, build, uji browser). Diusulkan menambah test komponen saat M2 ketika UI mulai bertambah.
+### Windows acceptance test (dijalankan user di laptop Windows)
+Jalankan di PowerShell biasa (**bukan** "Run as administrator"). Catat hasil tiap langkah.
 
-### Revisi setelah review awal (2026-12-09)
-- `scripts/dev.ps1` ditulis ulang: satu jendela, Ctrl+C menghentikan keduanya, pembersihan pohon proses dengan `taskkill /T /F`, cek prasyarat dan port, Next.js dijalankan via `node` (menghindari prompt "Terminate batch job").
-- Ditambah `scripts/stop.ps1` (bebaskan port 8000/3000) dan `scripts/check.ps1` (semua pemeriksaan di Windows).
-- README: panduan instalasi Windows langkah demi langkah dan troubleshooting.
-- `backend/.python-version` = 3.13; `.gitattributes` (LF untuk `.sh`, CRLF untuk `.ps1`).
-- `resolve_within` menolak path absolut gaya Windows (`C:/`, UNC) di semua OS; test symlink di-skip bila OS tidak mengizinkan symlink.
-- `DOCUMENT_STANDARD.md` §1.3: aturan konsistensi SHA-256/UUIDv7, banyak lokasi, file berubah, file dipindah/dihapus.
-
-### Windows acceptance test (dijalankan user)
+**A. Instalasi tanpa Administrator**
 | # | Langkah | Hasil yang diharapkan |
 |---|---|---|
-| W1 | Instalasi sesuai README bagian Windows, **tanpa Admin**, memakai Tesseract yang sudah ada via `DPRS_TESSERACT_CMD` di `.env` | `uv --version`, `node --version` berhasil; `<path tesseract> --list-langs` memuat `eng`, `ind`; PATH global dan project lama tidak berubah |
-| W2 | `cd backend; uv sync` | Python 3.13 dipakai/diunduh otomatis, tanpa error |
-| W3 | `scripts\check.ps1` | `ALL CHECKS PASSED` (test symlink boleh *skipped*) |
-| W4 | `scripts\dev.ps1`, buka http://127.0.0.1:3000 | Status Normal untuk Database dan Tesseract |
-| W5 | Ctrl+C di jendela dev | Kedua proses berhenti; `scripts\stop.ps1` melaporkan port 8000 dan 3000 bebas |
-| W6 | Jalankan ulang `dev.ps1` | Instance ID sama dengan sebelumnya |
-| W7 | Matikan hanya backend (tutup/stop) lalu muat ulang UI | "Backend tidak terhubung" |
+| W1 | `uv --version`; `node --version`; `& "<path tesseract.exe>" --list-langs` | uv ada, Node ≥ 22, daftar bahasa memuat `eng` dan `ind`. Tidak ada prompt UAC |
+| W2 | `git clone …`; `git checkout milestone-1-foundation`; `Copy-Item .env.example .env`; isi `DPRS_TESSERACT_CMD` dengan path Tesseract yang ada | `.env` berisi path dengan `/` |
+| W3 | `cd backend; uv sync` | Python 3.13 dipakai/diunduh per-user; `duckdb==2.0.1` terpasang. Cek: `uv run python -c "import duckdb,sys; print(duckdb.__version__, sys.version)"` → `2.0.1 3.13.x` |
+| W4 | `cd ..\frontend; npm install` | Selesai tanpa error dan tanpa UAC |
+| W5 | `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` | `ALL CHECKS PASSED` (boleh ada 1 test symlink *skipped*) |
 
-**Belum diuji di Windows oleh saya**: lingkungan pengembangan saya Linux tanpa PowerShell, jadi skrip `.ps1` hanya ditinjau manual.
+**B. Operasi database**
+| # | Langkah | Hasil yang diharapkan |
+|---|---|---|
+| W6 | `scripts\dev.ps1`, buka http://127.0.0.1:3000 | Database: Normal, `DuckDB 2.0.1 · skema v1 · RAM maks ~954 MiB · 2 thread`; Tesseract: Normal. Catat **Instance ID** |
+| W7 | Klik **Buat snapshot** | Muncul `data/snapshots/<id>/`; folder berisi `dprs-snapshot.duckdb` dan `manifest.json` |
+| W8 | Saat DPRS masih jalan, di PowerShell lain: `cd backend; uv run python -m app.cli info` | Gagal dengan pesan "Database sedang dipakai proses lain" (kode keluar 2) |
+| W9 | Saat DPRS masih jalan, buka snapshot: `uv run python -c "import duckdb; print(duckdb.connect(r'..\data\snapshots\<id>\dprs-snapshot.duckdb', read_only=True).sql('select * from app_meta'))"` | Menampilkan `instance_id` yang sama dengan W6 |
+
+**C. Restart, recovery, akses setelah berhenti**
+| # | Langkah | Hasil yang diharapkan |
+|---|---|---|
+| W10 | Ctrl+C di jendela dev; lalu `scripts\stop.ps1` | Kedua proses berhenti; port 8000 dan 3000 "bebas" |
+| W11 | Setelah berhenti: `cd backend; uv run python -m app.cli info`, lalu `uv run python -m app.cli backup` | `info` menampilkan duckdb 2.0.1, skema 1, instance_id sama; backup muncul di `data\backups\` |
+| W12 | Simulasi crash: jalankan `dev.ps1`, lalu di PowerShell lain `Get-Process python \| Stop-Process -Force` (backend mati paksa); tutup jendela dev; jalankan `dev.ps1` lagi | DPRS start normal, Database Normal, **Instance ID sama** dengan W6. Jika port masih terpakai, jalankan `stop.ps1` dulu |
+| W13 | Konfigurasi resource: set `DPRS_DB_MEMORY_LIMIT=512MB` dan `DPRS_DB_THREADS=1` di `.env`, jalankan ulang | UI menampilkan RAM maks ~488 MiB dan 1 thread |
+| W14 | Isolasi: periksa bahwa `D:\MSSQL\markitdown-project` dan instalasi Tesseract tidak berubah, dan PATH tidak berubah (`$env:Path` sebelum/sesudah) | Tidak ada perubahan |
+
+Bila satu langkah gagal, kirim pesan error lengkap dan output `uv run python -m app.cli info` (jika relevan).
+
+### Penyimpangan dari rencana
+- Database diganti dari SQLite ke DuckDB atas keputusan user (ADR-04 direvisi).
+- Health tidak menampilkan path data dir (ADR-25).
+- Belum ada unit test frontend (lint, typecheck, build, dan uji browser saja). Diusulkan mulai M2.
 
 ### Pekerjaan berikutnya
-- Final review via PR; Windows acceptance test W1–W7.
-- Milestone 2 — UI Skeleton (setelah review M1 dan Windows test lulus).
+- Review ulang PR #1 dan Windows acceptance test W1–W14.
+- Milestone 2 — UI Skeleton (setelah M1 final dan Windows lulus).
 
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-09 | SQLite diganti DuckDB 2.0.1: migrasi SQL, writer tunggal, snapshot, backup, CLI | backend/app/db, migrations, tests, docs | 64 test lulus |
 | 2026-12-09 | Persyaratan lingkungan: tanpa Admin, Tesseract yang ada via `.env`, engine OCR via benchmark M4 | `ENVIRONMENT.md`, README, ARCHITECTURE | – |
 | 2026-12-09 | Milestone 1 diimplementasikan dan diuji | backend/, frontend/, scripts/, docs/ | 40 test + lint/type/build lulus |
 | 2026-12-09 | Rancangan + A-11 disetujui; referensi DESKON dicatat; M1 dimulai | docs | – |

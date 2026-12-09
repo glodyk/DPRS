@@ -53,7 +53,7 @@ Aturan ini mengikat implementasi M3 (scan) dan M4 (pemrosesan), dan akan diuji d
 - DPRS tidak pernah menghapus PDF sumber maupun hasil secara otomatis (lihat kebijakan retensi di Settings, nanti).
 
 ### 1.4 ID lain
-`job_id`, `source_id`, `report_id`: juga UUIDv7. Kunci primer internal SQLite boleh integer, tetapi **hanya UUID yang keluar dari API**.
+`job_id`, `source_id`, `report_id`: juga UUIDv7. Kunci primer internal database boleh integer, tetapi **hanya UUID yang keluar dari API**.
 
 ## 2. Metadata dokumen
 Nama field `snake_case`, bahasa Inggris; nilai enum berupa kode stabil (label Bahasa Indonesia hanya di UI). Struktur yang sama dipakai di respons API dan frontmatter Markdown.

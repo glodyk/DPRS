@@ -111,8 +111,16 @@ export function BackendStatus() {
           <Row label="Status keseluruhan">
             <StatusBadge status={state.health.status} />
           </Row>
-          <Row label="Database (SQLite)">
-            <StatusBadge status={state.health.components.database.status} />
+          <Row label="Database">
+            <div className="flex flex-col items-end gap-1">
+              <StatusBadge status={state.health.components.database.status} />
+              <span className="text-xs text-slate-500">
+                DuckDB {state.health.components.database.version ?? "-"} · skema v
+                {state.health.components.database.schema_version ?? "-"} · RAM maks{" "}
+                {state.health.components.database.memory_limit ?? "-"} ·{" "}
+                {state.health.components.database.threads ?? "-"} thread
+              </span>
+            </div>
           </Row>
           <Row label="Tesseract OCR">
             <div className="flex flex-col items-end gap-1">
@@ -143,11 +151,50 @@ export function BackendStatus() {
         </dl>
       )}
 
+      {state.kind === "ready" && <SnapshotAction />}
+
       {checkedAt && (
         <p className="mt-4 text-xs text-slate-400">
           Terakhir diperiksa {checkedAt.toLocaleTimeString("id-ID")}
         </p>
       )}
     </section>
+  );
+}
+
+function SnapshotAction() {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const create = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const snap = await api.createSnapshot("duckdb");
+      setMessage(`Snapshot dibuat: data/${snap.location}/`);
+    } catch (error) {
+      setMessage(error instanceof Error ? `Gagal: ${error.message}` : "Gagal membuat snapshot");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 flex flex-col gap-2 rounded-lg bg-slate-50 p-3">
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-xs text-slate-600">
+          Database terkunci selama DPRS berjalan. Buat snapshot untuk dianalisis di DuckDB lain.
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void create()}
+          className="shrink-0 rounded-md bg-slate-800 px-3 py-1 text-sm text-white hover:bg-slate-700 disabled:opacity-50"
+        >
+          {busy ? "Membuat…" : "Buat snapshot"}
+        </button>
+      </div>
+      {message && <p className="text-xs text-slate-700">{message}</p>}
+    </div>
   );
 }

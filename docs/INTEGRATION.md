@@ -4,7 +4,7 @@ Status: DRAF v0.1
 
 ## Prinsip
 1. DPRS adalah **layanan pemrosesan dokumen mandiri**: repo, database, dan storage sendiri.
-2. DESKON hanya berinteraksi lewat **API v1 DPRS** dan standar `dprs.document/1`. Tidak ada akses langsung ke SQLite atau folder data DPRS, begitu pula sebaliknya.
+2. DESKON hanya berinteraksi lewat **API v1 DPRS** dan standar `dprs.document/1`. Tidak ada akses langsung ke database DuckDB atau folder data DPRS, begitu pula sebaliknya.
 3. DPRS **tidak mengenal** konsep internal DESKON. Satu-satunya pengikat adalah `document_id` (dan opsional `external_ref` dari DESKON, lihat Fase 2).
 4. Repo DESKON tidak diubah sampai integrasi benar-benar dimulai.
 

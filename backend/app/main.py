@@ -15,8 +15,9 @@ from app.core.config import API_VERSION, Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import setup_logging
 from app.core.storage import Storage
-from app.db.migrate import upgrade_to_head
-from app.db.session import make_engine, make_session_factory
+from app.db import migrations
+from app.db.connection import Database
+from app.db.writer import DatabaseWriter
 
 logger = logging.getLogger(__name__)
 
@@ -30,19 +31,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         storage.ensure_layout()
         storage.clean_temp()
         setup_logging(settings.log_level, storage.logs_dir)
-        upgrade_to_head(settings.database_url)
-        engine = make_engine(settings.database_url)
-        with engine.connect():  # first connection applies PRAGMAs (WAL is persistent)
-            pass
-        app.state.engine = engine
-        app.state.session_factory = make_session_factory(engine)
-        logger.info(
-            "DPRS %s started (api %s), data dir: %s", __version__, API_VERSION, settings.data_dir
+
+        db = Database(
+            storage.database_path,
+            memory_limit=settings.db_memory_limit,
+            threads=settings.db_threads,
         )
+        db.open()  # raises DatabaseLockedError if another process holds the file
+        writer = DatabaseWriter(db)
         try:
+            applied = migrations.migrate(db, storage.backups_dir)
+            if applied:
+                logger.info("Applied migrations: %s", applied)
+            writer.start()
+            app.state.db = db
+            app.state.writer = writer
+            logger.info(
+                "DPRS %s started (api %s), data dir: %s",
+                __version__,
+                API_VERSION,
+                settings.data_dir,
+            )
             yield
         finally:
-            engine.dispose()
+            writer.stop()  # finishes queued writes first
+            db.close()  # CHECKPOINT + close: the file is released for other tools
             logger.info("DPRS stopped")
 
     app = FastAPI(

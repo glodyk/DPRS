@@ -8,6 +8,15 @@ export interface ComponentHealth {
   detail: string | null;
 }
 
+export interface DatabaseHealth extends ComponentHealth {
+  engine: string;
+  version: string | null;
+  schema_version: number | null;
+  memory_limit: string | null;
+  threads: number | null;
+  writer_running: boolean;
+}
+
 export interface TesseractHealth extends ComponentHealth {
   version: string | null;
   languages: string[];
@@ -22,7 +31,7 @@ export interface HealthResponse {
   api_version: string;
   time: string;
   components: {
-    database: ComponentHealth;
+    database: DatabaseHealth;
     tesseract: TesseractHealth;
   };
 }
@@ -43,4 +52,11 @@ export interface Problem {
   status: number;
   code: string;
   detail?: string;
+}
+
+export interface SnapshotResponse {
+  snapshot_id: string;
+  format: "duckdb" | "parquet";
+  location: string;
+  files: string[];
 }

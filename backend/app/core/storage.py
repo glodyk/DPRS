@@ -6,7 +6,9 @@ for paths by ``document_id`` and never concatenate strings themselves.
 Layout::
 
     <data_dir>/
-        dprs.sqlite3
+        dprs.duckdb
+        backups/            automatic copies taken before schema migrations
+        snapshots/          consistent copies for analysis outside DPRS
         documents/<document_id>/document.md
         documents/<document_id>/meta.json
         documents/<document_id>/pages/0001.txt
@@ -72,7 +74,15 @@ class Storage:
     # Top-level directories -------------------------------------------------------------
     @property
     def database_path(self) -> Path:
-        return self.data_dir / "dprs.sqlite3"
+        return self.data_dir / "dprs.duckdb"
+
+    @property
+    def backups_dir(self) -> Path:
+        return self.data_dir / "backups"
+
+    @property
+    def snapshots_dir(self) -> Path:
+        return self.data_dir / "snapshots"
 
     @property
     def documents_dir(self) -> Path:
@@ -93,6 +103,8 @@ class Storage:
     def ensure_layout(self) -> None:
         for directory in (
             self.data_dir,
+            self.backups_dir,
+            self.snapshots_dir,
             self.documents_dir,
             self.exports_dir,
             self.temp_dir,
