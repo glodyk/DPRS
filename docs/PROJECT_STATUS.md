@@ -49,12 +49,12 @@ Terakhir diperbarui: 2026-12-09
 
 Cakupan test database: pengaturan memory/threads/ekstensi; migrasi baru, idempoten, backup sebelum migrasi, rollback migrasi gagal, checksum, DB lebih baru dari kode, celah nomor migrasi; lock lintas proses (terbuka → ditolak, ditutup → bisa dibuka); 8 thread × 100 tulis pada baris yang sama tanpa konflik melalui writer; task gagal dalam kelompok; stop menghabiskan antrean; crash keras (`os._exit`) dengan transaksi belum di-commit; snapshot DuckDB dan Parquet saat aplikasi berjalan; CLI saat aplikasi berjalan dan mati.
 
-**Hasil di Linux bukan bukti penerimaan di Windows.** Skrip `.ps1` dan perilaku DuckDB di Windows belum dijalankan oleh saya; lihat W1–W12.
+**Hasil di Linux bukan bukti penerimaan di Windows.** Skrip `.ps1` dan perilaku DuckDB di Windows belum dijalankan oleh saya; lihat W1–W14.
 
 ### Kriteria penerimaan
 | # | Kriteria | Status |
 |---|---|---|
-| 1 | Clone → README → jalan tanpa ubah kode | ✅ Linux. ⏳ Windows (W1–W12) |
+| 1 | Clone → README → jalan tanpa ubah kode | ✅ Linux. ⏳ Windows (W1–W14) |
 | 2 | `/api/v1/health` 200 dengan status, versi, database, Tesseract | ✅ |
 | 3 | Tanpa Tesseract → `degraded`, app tetap jalan | ✅ (test) |
 | 4 | UI status; backend mati → "Backend tidak terhubung" | ✅ |
@@ -99,7 +99,7 @@ Jalankan di PowerShell biasa (**bukan** "Run as administrator"). Catat hasil tia
 |---|---|---|
 | W10 | Ctrl+C di jendela dev; lalu `scripts\stop.ps1` | Kedua proses berhenti; port 8000 dan 3000 "bebas" |
 | W11 | Setelah berhenti: `cd backend; uv run python -m app.cli info`, lalu `uv run python -m app.cli backup` | `info` menampilkan duckdb 2.0.1, skema 1, instance_id sama; backup muncul di `data\backups\` |
-| W12 | Simulasi crash: jalankan `dev.ps1`, lalu di PowerShell lain `Get-Process python \| Stop-Process -Force` (backend mati paksa); tutup jendela dev; jalankan `dev.ps1` lagi | DPRS start normal, Database Normal, **Instance ID sama** dengan W6. Jika port masih terpakai, jalankan `stop.ps1` dulu |
+| W12 | Simulasi crash: jalankan `dev.ps1`, lalu di PowerShell lain `Stop-Process -Id (Get-NetTCPConnection -LocalPort 8000 -State Listen).OwningProcess -Force` (hanya proses backend DPRS yang mati paksa, proses Python lain tidak tersentuh); tutup jendela dev; jalankan `dev.ps1` lagi | DPRS start normal, Database Normal, **Instance ID sama** dengan W6. Jika port masih terpakai, jalankan `stop.ps1` dulu |
 | W13 | Konfigurasi resource: set `DPRS_DB_MEMORY_LIMIT=512MB` dan `DPRS_DB_THREADS=1` di `.env`, jalankan ulang | UI menampilkan RAM maks ~488 MiB dan 1 thread |
 | W14 | Isolasi: periksa bahwa `D:\MSSQL\markitdown-project` dan instalasi Tesseract tidak berubah, dan PATH tidak berubah (`$env:Path` sebelum/sesudah) | Tidak ada perubahan |
 
