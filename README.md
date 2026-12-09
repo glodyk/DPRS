@@ -11,7 +11,7 @@ Aplikasi web lokal (single-user) untuk memproses dokumen PDF klaim BPJS Kesehata
 | uv | 0.5+ | Manajer paket & environment Python |
 | Node.js | 22 LTS atau lebih baru | Termasuk npm |
 | Git | terbaru | |
-| Tesseract OCR | 5.x, bahasa `ind` dan `eng` | Belum dipakai untuk OCR di M1, tetapi diperiksa oleh health check. Tanpa Tesseract status menjadi "Terbatas" (`degraded`). |
+| Tesseract OCR | 5.x yang **sudah terpasang**, bahasa `ind` dan `eng` | Diarahkan lewat `.env` (`DPRS_TESSERACT_CMD`), tanpa mengubah PATH. Belum dipakai untuk OCR di M1, tetapi diperiksa oleh health check. Tanpa Tesseract status menjadi "Terbatas" (`degraded`). |
 
 ## Instalasi di Windows 10/11
 
@@ -23,26 +23,26 @@ winget install --id Git.Git -e
 winget install --id OpenJS.NodeJS.LTS -e
 winget install --id astral-sh.uv -e
 ```
-Alternatif uv tanpa winget: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+Lewati yang sudah terpasang. **Tanpa hak Administrator:** uv dapat dipasang per-user dengan `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`. Bila installer Node.js meminta Administrator, gunakan arsip ZIP Node.js (nodejs.org → Windows Binary .zip) yang diekstrak ke folder profil Anda dan ditambahkan ke PATH **user** atau dijalankan dari sesi PowerShell tersebut.
 
 ### 2. Python 3.13
 Tidak perlu instal manual. `uv` membaca `backend/.python-version` dan mengunduh Python 3.13 saat `uv sync`. Untuk memasang sendiri: `uv python install 3.13`.
 
-### 3. Tesseract OCR + bahasa `ind` dan `eng`
-```powershell
-winget install --id UB-Mannheim.TesseractOCR -e
-```
-Atau unduh installer dari https://github.com/UB-Mannheim/tesseract/wiki. Saat instalasi, buka **Additional language data (download)** dan centang **Indonesian**. Bahasa English sudah termasuk secara default.
+### 3. Tesseract OCR (memakai instalasi yang sudah ada)
+DPRS **tidak perlu hak Administrator** dan **tidak mengubah** instalasi Tesseract maupun Windows PATH. Lihat [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
-Tesseract biasanya terpasang di `C:\Program Files\Tesseract-OCR` dan **tidak otomatis masuk PATH**. Pilih salah satu:
-- Tambahkan folder tersebut ke PATH (Settings → System → About → Advanced system settings → Environment Variables → Path → Edit → New), atau
-- Isi di file `.env` DPRS: `DPRS_TESSERACT_CMD=C:/Program Files/Tesseract-OCR/tesseract.exe` (gunakan garis miring `/`).
-
-Verifikasi:
-```powershell
-& "C:\Program Files\Tesseract-OCR\tesseract.exe" --list-langs   # harus memuat: eng, ind
+**Sudah punya Tesseract** (mis. dipakai script lain): cukup arahkan DPRS ke executable tersebut lewat file `.env` di folder DPRS (dibuat pada langkah 4):
+```dotenv
+DPRS_TESSERACT_CMD=C:/Users/<nama>/AppData/Local/Tesseract-OCR/tesseract.exe
+DPRS_OCR_LANG=ind+eng
 ```
-Jika `ind` belum ada, unduh `ind.traineddata` dari https://github.com/tesseract-ocr/tessdata dan salin ke `C:\Program Files\Tesseract-OCR\tessdata\` (butuh hak administrator).
+Gunakan garis miring `/`. Lokasi umum: `%LOCALAPPDATA%\Tesseract-OCR` (instalasi per-user) atau `C:\Program Files\Tesseract-OCR`. Cek lokasinya tanpa mengubah apa pun:
+```powershell
+Test-Path "$env:LOCALAPPDATA\Tesseract-OCR\tesseract.exe"
+& "$env:LOCALAPPDATA\Tesseract-OCR\tesseract.exe" --list-langs   # harus memuat: eng, ind
+```
+
+**Belum punya Tesseract** (mesin baru saja): pasang dari https://github.com/UB-Mannheim/tesseract/wiki (pilih instalasi per-user bila tidak punya hak Administrator, dan centang bahasa *Indonesian*), lalu isi `.env` seperti di atas.
 
 ### 4. Ambil kode dan pasang dependensi
 ```powershell
@@ -102,7 +102,7 @@ Setelah mengubah API, perbarui kontrak: `cd backend && uv run python scripts/exp
 | `running scripts is disabled on this system` | Jalankan dengan `powershell -ExecutionPolicy Bypass -File ...` seperti di atas |
 | `'uv' tidak ditemukan` / `'node' tidak ditemukan` | Buka ulang PowerShell setelah instalasi; cek `uv --version`, `node --version` |
 | UI: "Backend tidak terhubung" | Backend belum jalan atau port berbeda; cek log di jendela dev |
-| Status Tesseract "Terbatas" | Tesseract tidak ada di PATH / bahasa `ind` belum ada. Atur `DPRS_TESSERACT_CMD` dan cek `--list-langs` |
+| Status Tesseract "Terbatas" | `DPRS_TESSERACT_CMD` belum diisi/salah, atau bahasa `ind` tidak ada di `tessdata`. Periksa path di `.env` dan `--list-langs`. Jangan ubah PATH global. |
 | `port 8000 sudah dipakai` | Jalankan `scripts\stop.ps1` |
 | `DPRS_HOST must be a loopback address` | Disengaja: DPRS hanya boleh listen di `127.0.0.1` |
 
@@ -122,6 +122,7 @@ data/       Runtime (diabaikan git)
 - [API](docs/API.md) · [openapi.json](docs/openapi.json)
 - [Standar dokumen: document_id, metadata, Markdown](docs/DOCUMENT_STANDARD.md)
 - [Strategi integrasi DESKON](docs/INTEGRATION.md)
+- [Persyaratan lingkungan (tanpa Admin, Tesseract yang ada)](docs/ENVIRONMENT.md)
 
 ## Privasi
 Semua pemrosesan berjalan lokal, tanpa layanan eksternal. Backend menolak alamat bind selain loopback. Folder `data/` dan `.env` tidak pernah di-commit. Log tidak berisi isi dokumen.

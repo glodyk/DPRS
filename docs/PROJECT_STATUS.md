@@ -85,7 +85,7 @@ Lingkungan uji: Linux (Ubuntu 24.04), Python 3.13, Node 22, Tesseract 5.3.4. **B
 ### Windows acceptance test (dijalankan user)
 | # | Langkah | Hasil yang diharapkan |
 |---|---|---|
-| W1 | Instalasi sesuai README bagian Windows | `uv --version`, `node --version`, `tesseract --list-langs` (memuat `eng`, `ind`) berhasil |
+| W1 | Instalasi sesuai README bagian Windows, **tanpa Admin**, memakai Tesseract yang sudah ada via `DPRS_TESSERACT_CMD` di `.env` | `uv --version`, `node --version` berhasil; `<path tesseract> --list-langs` memuat `eng`, `ind`; PATH global dan project lama tidak berubah |
 | W2 | `cd backend; uv sync` | Python 3.13 dipakai/diunduh otomatis, tanpa error |
 | W3 | `scripts\check.ps1` | `ALL CHECKS PASSED` (test symlink boleh *skipped*) |
 | W4 | `scripts\dev.ps1`, buka http://127.0.0.1:3000 | Status Normal untuk Database dan Tesseract |
@@ -102,6 +102,7 @@ Lingkungan uji: Linux (Ubuntu 24.04), Python 3.13, Node 22, Tesseract 5.3.4. **B
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-09 | Persyaratan lingkungan: tanpa Admin, Tesseract yang ada via `.env`, engine OCR via benchmark M4 | `ENVIRONMENT.md`, README, ARCHITECTURE | – |
 | 2026-12-09 | Milestone 1 diimplementasikan dan diuji | backend/, frontend/, scripts/, docs/ | 40 test + lint/type/build lulus |
 | 2026-12-09 | Rancangan + A-11 disetujui; referensi DESKON dicatat; M1 dimulai | docs | – |
 | 2026-12-09 | Repo ditetapkan: github.com/glodyk/DPRS (masih kosong). Rancangan integration-ready DESKON: API v1, UUIDv7, standar metadata/Markdown, storage per document_id | `ARCHITECTURE.md`, `API.md`, `DOCUMENT_STANDARD.md`, `INTEGRATION.md`, `DATABASE.md`, `ANALISIS_AWAL.md` | – |

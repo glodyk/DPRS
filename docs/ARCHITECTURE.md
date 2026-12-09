@@ -40,7 +40,7 @@ PDF sumber: dibaca langsung dari folder input (read-only)
 | ADR-08 | Unit kerja = halaman; checkpoint per halaman | Recovery, PDF campuran scan/digital, review per halaman | Usulan |
 | ADR-09 | Identitas file = SHA-256 konten + path relatif | Tidak memproses ulang file yang sama; deteksi perubahan | Usulan |
 | ADR-10 | PDF sumber read-only, direferensikan dari lokasi asli | Tidak menggandakan GB data; tidak ada risiko kehilangan | Usulan (A-03) |
-| ADR-11 | Tesseract dipanggil via CLI (subprocess), bahasa `ind+eng`, DPI default 300 | Tanpa binding native; timeout per halaman | Usulan (A-08) |
+| ADR-11 | Engine OCR: **belum ditetapkan**. Kandidat PyMuPDF integrated OCR dan Tesseract CLI dibandingkan lewat benchmark di awal M4 (ENVIRONMENT.md §4). Bahasa `ind+eng`, DPI default 300 | Keputusan berbasis data di laptop user | Direvisi 2026-12-09 (sebelumnya: CLI) |
 | ADR-12 | Konfigurasi: default kode → `.env` → tabel `settings` (UI) | Tanpa path absolut; dapat diubah dari UI | Usulan |
 | ADR-13 | Log tanpa isi teks dokumen/identitas pasien | Privasi data medis | Usulan |
 | ADR-14 | Klasifikasi dokumen hanya berbasis aturan (folder, nama file, kata kunci); tanpa AI | Sesuai permintaan; deterministik dan dapat diaudit | Ditetapkan user |
@@ -54,6 +54,7 @@ PDF sumber: dibaca langsung dari folder input (read-only)
 | ADR-22 | Auth, webhook, `external_ref` ditunda ke fase integrasi | Hindari kompleksitas sebelum diperlukan | Usulan |
 | ADR-23 | Validasi konfigurasi menolak `DPRS_HOST` non-loopback | Mencegah data medis terekspos karena salah konfigurasi; dibuka ulang secara sadar di fase integrasi | Diterapkan M1 |
 | ADR-24 | Frontend memakai font sistem (tanpa `next/font/google`); telemetri Next.js dimatikan di `predev`/`prebuild` | Build dan jalan offline, tanpa permintaan ke layanan eksternal | Diterapkan M1 |
+| ADR-26 | Tanpa hak Administrator; memakai instalasi Tesseract yang ada via `.env`; tidak mengubah PATH global maupun project lama | Batasan laptop user (ENVIRONMENT.md) | Ditetapkan user |
 | ADR-25 | `/health` tidak menampilkan path absolut data dir (hanya di log startup) | Konsisten dengan aturan "path absolut tidak keluar dari API" | Diterapkan M1 (menyimpang dari draf §7 tugas 1.6) |
 
 ## 4. Alur pemrosesan
@@ -90,5 +91,6 @@ DPRS_DATA_DIR/                      (default ./data, di luar git)
 | Tanggal | Perubahan | Alasan |
 |---|---|---|
 | 2026-12-09 | Draf awal | Inisiasi proyek |
+| 2026-12-09 | ADR-11 direvisi (engine via benchmark), ADR-26 (lingkungan tanpa Admin) | Keputusan user |
 | 2026-12-09 | ADR-23…25 dari implementasi M1 | Temuan saat implementasi |
 | 2026-12-09 | ADR-16…22: integration-ready untuk DESKON, API v1, UUIDv7, storage per document_id | Arahan user tentang ekosistem DESKON |
