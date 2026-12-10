@@ -60,12 +60,15 @@ PDF sumber: dibaca langsung dari folder input (read-only)
 | ADR-26 | Tanpa hak Administrator; memakai instalasi Tesseract yang ada via `.env`; tidak mengubah PATH global maupun project lama | Batasan laptop user (ENVIRONMENT.md) | Ditetapkan user |
 | ADR-27 | Versi DuckDB dipatok tepat (`duckdb==2.0.1` + `uv.lock`); `memory_limit`/`threads` via env; ekstensi autoinstall/autoload dimatikan | Format file terikat versi; RAM untuk OCR; tanpa akses internet | Diterapkan M1 |
 | ADR-28 | Migrasi SQL berurutan (`migrations/NNNN_*.sql`) dengan checksum, satu transaksi per migrasi, **backup otomatis** sebelum migrasi pada DB yang sudah berisi | DuckDB membatasi ALTER; migrasi dapat diaudit dan dipulihkan | Diterapkan M1 |
+| ADR-30 | Frontend: route group `(app)` dengan satu AppShell; modul didefinisikan sekali di `config/navigation.ts`; `components/ui` (presentasional, tanpa API), `features/<modul>` (isi modul), `lib/api` (klien terpusat), logika berupa fungsi murni yang dites | Modular, mudah dikembangkan per milestone, tanpa duplikasi | Diterapkan M2 |
+| ADR-31 | Status sistem dari satu `SystemStatusProvider` (polling `/health` 15 detik, pause saat tab tersembunyi); status tidak diketahui tidak pernah hijau; UI tidak menampilkan data atau proses fiktif (angka "—", empty state + milestone) | Status operasional harus jujur; beban backend kecil | Diterapkan M2 |
+| ADR-32 | Ikon `lucide-react` (dibundel saat build); test frontend: Vitest untuk logika murni (di `check.ps1`), Playwright dengan API di-mock untuk smoke UI (CI) | Konsisten, offline; Playwright tidak dipasang di laptop user | Diterapkan M2 (keputusan user K3, K4) |
 | ADR-29 | Snapshot konsisten (`POST /system/snapshots`, CLI saat aplikasi mati) ke file DuckDB atau Parquet | File DB terkunci selama DPRS berjalan | Diterapkan M1 |
 | ADR-25 | `/health` tidak menampilkan path absolut data dir (hanya di log startup) | Konsisten dengan aturan "path absolut tidak keluar dari API" | Diterapkan M1 (menyimpang dari draf §7 tugas 1.6) |
 
 ### 3.1 ADR pemeriksaan klaim (disetujui user 2026-12-10)
 
-Sumber: dokumen rancangan "DPRS — Rancangan Workspace Pemeriksaan Klaim" (draf diskusi 2026-12-10). Keputusan di sini mengikat spesifikasi M3–M9 dan hanya dapat diubah lewat keputusan baru yang disetujui user. Nomor ADR-30…39 dicadangkan untuk keputusan frontend M2 (ADR-30…32 ada di PR #2) agar tidak bentrok saat kedua PR digabung.
+Sumber: dokumen rancangan "DPRS — Rancangan Workspace Pemeriksaan Klaim" (draf diskusi 2026-12-10). Keputusan di sini mengikat spesifikasi M3–M9 dan hanya dapat diubah lewat keputusan baru yang disetujui user. Nomor ADR-30…39 dicadangkan untuk keputusan frontend; ADR-30…32 (frontend M2) tercatat di tabel §3 di atas.
 
 | ID | Keputusan | Alasan | Status |
 |---|---|---|---|
@@ -222,6 +225,7 @@ Aturan pelengkap:
 | 2026-12-10 | v0.6 setelah review PR #3: penjabaran invarian (§3.2), istilah pengajuan vs berkas klaim, alur scan menyimpan nama file per lokasi (§4), Markdown final dan JSON di M7 (bukan M5) (§2, §4, §4.1, §5), kunci HMAC: pembuatan, akses, backup/restore, rotasi, kehilangan (§6.1), matriks privasi per kanal (§6.2). ADR-40…49 tidak berubah | Review user atas PR #3 |
 | 2026-12-10 | §1 diperbarui (workspace pemeriksaan klaim); §3.1 ADR-40…49 (Q-27, Q-31, F-01…F-05, batas klinis/koding, rekonsiliasi setara, aturan berversi); §3.2 tujuh invarian; §3.3 lapisan data; penomoran milestone mengikuti roadmap sementara (Extraction Engine = M5) | Keputusan user 2026-12-10 setelah gap analysis SIPEKA dan evaluasi tools ekstraksi |
 | 2026-12-09 | ADR-04/05 direvisi: DuckDB menggantikan SQLite; ADR-27…29 | Keputusan user setelah evaluasi DuckDB |
+| 2026-12-10 | ADR-30…32: arsitektur frontend M2 | Rencana M2 Tahap 1 disetujui user |
 | 2026-12-10 | ADR-11 direvisi: referensi OCR utama `convert.py` v4 (PyMuPDF `get_textpage_ocr`, tessdata via `.env`, DPI adaptif) | Koreksi referensi oleh user |
 | 2026-12-09 | ADR-11 direvisi (engine via benchmark), ADR-26 (lingkungan tanpa Admin) | Keputusan user |
 | 2026-12-09 | ADR-23…25 dari implementasi M1 | Temuan saat implementasi |

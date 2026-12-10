@@ -21,6 +21,7 @@ $steps = @(
     @{ Title = "backend: pytest";      Dir = $be; Exe = "uv";      Args = @("run", "pytest", "-q", "-rfEs") },
     @{ Title = "backend: openapi";     Dir = $be; Exe = "uv";      Args = @("run", "python", "scripts/export_openapi.py", "--check") },
     @{ Title = "frontend: lint";       Dir = $fe; Exe = "npm.cmd"; Args = @("run", "lint") },
+    @{ Title = "frontend: unit tests"; Dir = $fe; Exe = "npm.cmd"; Args = @("test") },
     @{ Title = "frontend: typecheck";  Dir = $fe; Exe = "npm.cmd"; Args = @("run", "typecheck") },
     @{ Title = "frontend: build";      Dir = $fe; Exe = "npm.cmd"; Args = @("run", "build") }
 )

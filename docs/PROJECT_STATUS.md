@@ -3,14 +3,14 @@
 Terakhir diperbarui: 2026-12-10
 
 ## Status saat ini
-**Fase: Milestone 1 — Project Foundation selesai dan diterima** (Windows acceptance W1–W14 PASS di laptop user, 2026-12-10; PR #1 di-merge ke `main`). Berikutnya: Milestone 2 — UI Skeleton (rencana Tahap 1 disetujui 2026-12-10).
+**Fase: Milestone 2 — UI Skeleton diterima** (Windows acceptance W1–W8 PASS, diuji user pada commit `5778bba`, 2026-12-10; CI 6/6 PASS; PR #2 di-merge ke `main`, `7d87eba`). Berikutnya: finalisasi PR #3 (dokumentasi arsitektur), lalu Tahap 1 M3 — Claim Submission & Document Input setelah disetujui user. M1 diterima 2026-12-10 (W1–W14 PASS) dan di-merge ke `main` (`6bcd51e`).
 
 ## Milestone
 | # | Milestone | Status | Kriteria penerimaan |
 |---|---|---|---|
 | 0 | Analisis & rancangan | ✅ Disetujui | `ANALISIS_AWAL.md`, `ARCHITECTURE.md`, `DATABASE.md` disetujui |
 | 1 | Project Foundation | ✅ Diterima 2026-12-10 (Windows W1–W14 PASS) | Kriteria 1–19 di laporan M1 |
-| 2 | UI Skeleton | 🟡 Rencana disetujui | 12 kriteria dari user (2026-12-10): 7 modul dapat dinavigasi, status dari API aktual, empty/error state, **tanpa data atau proses fiktif**, lint/typecheck/build lulus, backend M1 tidak berubah |
+| 2 | UI Skeleton | ✅ Diterima 2026-12-10 (Windows W1–W8 PASS pada `5778bba`; PR #2 di-merge ke `main`, `7d87eba`) | 12 kriteria dari user (2026-12-10): 7 modul dapat dinavigasi, status dari API aktual, empty/error state, **tanpa data atau proses fiktif**, lint/typecheck/build lulus, backend M1 tidak berubah |
 | 3 | Claim Submission & Document Input | ⚪ Fondasi | Pengajuan (satu jenis klaim, susulan/koreksi/kirim ulang + `submission_links`, `closed` menolak perubahan), registrasi PDF (konten + lokasi dengan nama file), episode/berkas dugaan tanpa deduplikasi otomatis, satu segmen dugaan per file, profil petugas, keputusan penugasan/penggabungan episode, `audit_events`, kunci HMAC (pembuatan, akses, backup/restore, rotasi) (ADR-40…46) |
 | 4 | Recap Import & Coverage | ⚪ | Impor TXT/XLSX e-Klaim berversi, penggabungan, cakupan SEP (luar rekap, rekap tanpa berkas). Menunggu contoh format (Q-19) |
 | 5 | Extraction Engine | ⚪ | Native/OCR per halaman (referensi `convert.py` v4), sinyal OCR, antrean, worker adaptif, retry, recovery setelah kill proses, benchmark |
@@ -53,6 +53,63 @@ Fondasi M3 vs fitur berikutnya:
 - Dijawab 2026-12-10: Q-27 (ADR-40), Q-31 (ADR-41)
 - Asumsi A-01…A-10
 - Lisensi PyMuPDF bila didistribusikan — Q-16
+
+## Laporan Milestone 2 — UI Skeleton (2026-12-10)
+Rencana Tahap 1: dokumen *DPRS M2 UI Skeleton: Tahap 1 inspeksi dan rencana* (disetujui user 2026-12-10, keputusan K1 basis `main`, K2 folder lokal sebagai alur utama Document Input, K3 `lucide-react`, K4 Vitest + Playwright proporsional).
+
+### Ringkasan implementasi
+- **Shell:** sidebar 240 px (≥1024 px), rail ikon 64 px (768–1023 px), drawer (<768 px); header dengan breadcrumb, tiga indikator status (Aplikasi, Database, OCR) dengan detail saat hover/fokus, Instance ID singkat; footer versi UI/backend/API/schema.
+- **Status sistem:** satu `SystemStatusProvider` (polling `GET /api/v1/health` 15 detik, berhenti saat tab tersembunyi; `GET /api/v1/system/info` sekali dan setelah backend kembali). Pemetaan status berupa fungsi murni (`features/system/status.ts`): status yang tidak diketahui tidak pernah tampil hijau; timeout dan koneksi gagal dibedakan; error RFC 9457 menampilkan kodenya.
+- **Tujuh modul** (`/`, `/input`, `/processing`, `/documents`, `/review`, `/reports`, `/settings`) dari satu konfigurasi `config/navigation.ts`. Semua angka operasional bernilai "—" dengan keterangan "Belum ada data"; tabel menampilkan kolom finalnya dengan empty state dan milestone yang akan mengisinya.
+- **Document Input:** alur utama folder lokal (path + "Scan folder" nonaktif sampai M3); pratinjau drag-and-drop sekunder yang hanya membaca nama, ukuran, dan jenis file di memori browser (tidak diunggah, disimpan, atau di-log).
+- **Settings:** lima tab hanya-baca (General, Storage, OCR Engine, Processing, System Information) dari data API. Tombol snapshot (fitur M1) dipindah dari halaman utama ke **Settings → Storage**.
+- **Backend M1 tidak berubah** (`git diff 6bcd51e -- backend/` kosong). Tidak ada endpoint baru, OCR, ingestion, atau data contoh.
+
+### File
+- Baru: `src/app/(app)/` (layout + 7 halaman), `src/app/not-found.tsx`, `src/config/navigation.ts`, `src/components/layout/*`, `src/components/ui/*`, `src/features/{system,dashboard,input,processing,documents,review,settings}/*`, `src/lib/api/{client,system,index}.ts`, `src/lib/format.ts`, `src/lib/page-metadata.ts`, `vitest.config.mts`, `playwright.config.ts`, `e2e/*`.
+- Diubah: `src/app/layout.tsx`, `globals.css`, `next.config.ts` (versi UI), `package.json` (0.2.0; `lucide-react` 1.89.0; dev: `vitest` 5.1.2, `@playwright/test` 1.65.2, `@types/node` 22), `scripts/check.sh`, `scripts/check.ps1` (+ unit test frontend, kini 9 langkah), workflow CI (+ job `frontend` di Node 22 dan 24).
+- Dihapus: `src/app/page.tsx`, `src/components/backend-status.tsx` (dipecah ke provider, komponen status, dan Settings).
+
+### Hasil testing (Linux, Node 22)
+| Pemeriksaan | Hasil |
+|---|---|
+| ESLint, `tsc --noEmit`, `next build` | Lulus; 8 route statis |
+| Vitest (logika murni: status, navigasi, pemeriksaan file) | 13 lulus |
+| Playwright (API di-mock; 9 skenario: navigasi + active state 7 modul, status sehat/terbatas/DB error 503/backend mati, empty state tanpa angka, pratinjau file tanpa request, 404 dalam shell, drawer mobile) | 9 lulus |
+| Pemeriksaan jaringan saat backend nyata berjalan | Hanya `127.0.0.1`; 0 request eksternal; 0 error console |
+| Backend `pytest`, OpenAPI | Lulus (tidak berubah) |
+
+Screenshot: `docs/screenshots/m2-*.png` (1440 px dan mobile 390 px).
+
+### Kriteria penerimaan M2
+| # | Kriteria | Status |
+|---|---|---|
+| 1 | Tujuh modul dapat diakses melalui navigasi | ✅ (Playwright) |
+| 2 | Sidebar dan header konsisten di semua halaman | ✅ (satu layout `(app)`) |
+| 3 | Active navigation benar | ✅ (Playwright + Vitest) |
+| 4 | Status backend dari API aktual | ✅ |
+| 5 | Status DuckDB dan Tesseract dari API aktual | ✅ |
+| 6 | Loading, error, unavailable, empty state | ✅ |
+| 7 | Tidak ada angka operasional fiktif | ✅ |
+| 8 | Tidak ada OCR atau ingestion palsu | ✅ |
+| 9 | Responsive, nyaman di desktop | ✅ Linux (1440/1024/768/390 px). ✅ Windows PASS (M2-W8, commit `5778bba`) |
+| 10 | ESLint, typecheck, production build lulus | ✅ Linux + CI. ✅ Windows PASS (`scripts/check.ps1`, M2-W2, commit `5778bba`) |
+| 11 | Tidak ada perubahan tidak disengaja pada backend M1 | ✅ |
+| 12 | Repository DESKON tidak disentuh | ✅ |
+
+### Uji Windows M2 (dijalankan user)
+Diuji user di laptop Windows pada 2026-12-10, commit `5778bba` (`5778bbaad1d1304040ae879f7cb00ec00e05e4dc`). Seluruh W1–W8 dilaporkan PASS. Kolom *Langkah* dan *PASS bila* adalah prosedur; perintah PowerShell rinci dan kriteria lengkap ada di panduan acceptance M2 yang dipakai saat pengujian.
+
+| # | Langkah | PASS bila | Hasil (`5778bba`) |
+|---|---|---|---|
+| M2-W1 | `git pull`; `cd frontend; npm install; cd ..` | Tanpa error, tanpa UAC | ✅ PASS |
+| M2-W2 | `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` | Ringkasan berisi **9** baris PASS (termasuk `frontend: unit tests`), `ALL CHECKS PASSED` | ✅ PASS |
+| M2-W3 | `scripts\dev.ps1`, buka http://127.0.0.1:3000, klik ketujuh menu | Setiap halaman terbuka; menu aktif tersorot; breadcrumb dan judul sesuai | ✅ PASS |
+| M2-W4 | Lihat header dan Dashboard → Status sistem | Aplikasi, Database, OCR "Normal" (atau "Terbatas" bila bahasa OCR kurang); Instance ID sama dengan M1 | ✅ PASS |
+| M2-W5 | Hentikan backend saja: `scripts\stop.ps1 -Ports 8000`, tunggu ≤ 15 detik | Header: Aplikasi "Tidak terhubung", Database dan OCR "Tidak diketahui"; tidak ada yang hijau | ✅ PASS |
+| M2-W6 | Settings → kelima tab; Storage → **Buat snapshot** (backend hidup) | Data sesuai `app.cli info`; snapshot muncul di `data\snapshots\` | ✅ PASS |
+| M2-W7 | Document Input → pilih beberapa file PDF dan non-PDF | Daftar menampilkan ukuran dan hasil pemeriksaan; tombol "Scan folder" dan "Masukkan ke DPRS" nonaktif; tidak ada file yang tersalin ke `data\` | ✅ PASS |
+| M2-W8 | Perkecil jendela browser (≈ 1000 px, ≈ 760 px, ≈ 400 px) | Sidebar menjadi rail ikon, lalu tombol menu + drawer; konten tetap terbaca | ✅ PASS |
 
 ## Laporan Milestone 1 — Project Foundation (revisi DuckDB, 2026-12-09)
 
@@ -199,13 +256,17 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 - Belum ada unit test frontend (lint, typecheck, build, dan uji browser saja). Diusulkan mulai M2.
 
 ### Pekerjaan berikutnya
-- Milestone 2 — UI Skeleton di branch `milestone-2-ui-skeleton` dari `main` (keputusan K1–K4, 2026-12-10).
+- Finalisasi PR #3 dan keputusan merge, lalu persiapan Milestone 3 — Claim Submission & Document Input (setelah disetujui user).
 
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-10 | PR #2 (M2 UI Skeleton) di-merge ke `main` (`7d87eba`) oleh user setelah final review (READY TO MERGE, tanpa temuan Critical/High/Medium); branch dokumentasi PR #3 diperbarui dari `main` | PROJECT_STATUS (PR #3) | CI 6/6 pada `cb1259d` |
 | 2026-12-10 | Koreksi dokumentasi setelah review user atas PR #3: nama file pindah ke lokasi; pengajuan `closed`; kunci HMAC (pembuatan, akses, backup/restore, rotasi, kehilangan; HMAC bukan enkripsi); episode tanpa SEP tidak dideduplikasi otomatis, penggabungan lewat keputusan; istilah pengajuan vs berkas klaim; keputusan merujuk `run_id` dan temuan; riwayat penugasan vs keputusan; matriks privasi per kanal; batas fondasi M3; ketersediaan data per milestone di INTEGRATION. ADR-40…49 dan invarian tidak berubah | ARCHITECTURE, DATABASE, DOCUMENT_STANDARD, API, INTEGRATION, PROJECT_STATUS, references/ (PR #3) | – (dokumentasi) |
 | 2026-12-10 | Keputusan arsitektur pemeriksaan klaim disetujui (Q-27, Q-31, F-01…F-05) dan dicatat sebagai ADR-40…49 + tujuh invarian; rancangan entitas; standar dokumen direvisi; roadmap sementara M3–M12; referensi OCR + referensi domain dibawa ke `main` | ARCHITECTURE, DATABASE, DOCUMENT_STANDARD, API, INTEGRATION, ENVIRONMENT, PROJECT_STATUS, references/ (PR dokumentasi) | – (dokumentasi) |
+| 2026-12-10 | Windows acceptance M2 W1–W8 PASS di laptop user, commit yang diuji `5778bba`; CI 6/6 PASS. PR #2 masih Draft dan belum di-merge | PROJECT_STATUS | Hasil user; CI 6/6 |
+| 2026-12-10 | M2 UI Skeleton: shell, 7 modul, status API, Vitest + Playwright, CI frontend Node 22/24 | `frontend/`, scripts, workflow, docs | Vitest 13, Playwright 9, lint/typecheck/build |
+| 2026-12-10 | PR #1 di-merge ke `main` (`6bcd51e`) | – | CI hijau |
 | 2026-12-10 | Windows acceptance M1 W1–W14 PASS di laptop user (`f0036a8`); M1 diterima; rencana M2 Tahap 1 disetujui (K1 basis `main`, K2 folder lokal, K3 `lucide-react`, K4 Vitest + Playwright proporsional) | PROJECT_STATUS | Hasil user |
 | 2026-12-10 | Temuan W12: `stop.ps1` menelusuri leluhur proses tervalidasi (venv launcher + Python terkelola uv); regression test `scripts/tests/stop.tests.ps1`; job CI `windows-uv-managed-python` | `scripts/stop.ps1`, `scripts/tests/stop.tests.ps1`, workflow, PROJECT_STATUS | CI: 6/6 dan 5/5 PASS; versi lama terbukti gagal |
 | 2026-12-10 | Persiapan acceptance Windows: `stop.ps1` hanya menghentikan proses DPRS; `check.ps1` dengan ringkasan PASS/FAIL; `lock-tests.ps1` (W5b); CI menjalankan ketiganya di Windows PowerShell 5.1 | `scripts/*.ps1`, workflow, PROJECT_STATUS, README | CI windows-latest |
@@ -220,4 +281,4 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 | 2026-12-09 | Analisis video demo (frame), evaluasi arsitektur, rancangan M1, risiko | `ANALISIS_AWAL.md`, `docs/*` | – |
 
 ## Berikutnya
-Milestone 2 — UI Skeleton (review dan uji Windows). Setelah itu Tahap 1 M3 — Claim Submission & Document Input berdasarkan ADR-40…49.
+Finalisasi PR #3 (dokumentasi arsitektur pemeriksaan klaim) dan keputusan merge. Setelah itu Tahap 1 M3 — Claim Submission & Document Input berdasarkan ADR-40…49, setelah disetujui user.

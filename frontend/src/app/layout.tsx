@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DPRS — Document Processing & Review System",
+  title: { default: "DPRS — Document Processing & Review System", template: "%s · DPRS" },
   description: "Aplikasi lokal pemrosesan dan review dokumen klaim.",
 };
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className="h-full antialiased">
-      <body className="flex min-h-full flex-col bg-slate-50">{children}</body>
+      <body className="min-h-full bg-slate-50">{children}</body>
     </html>
   );
 }
