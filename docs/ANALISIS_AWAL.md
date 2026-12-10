@@ -1,6 +1,8 @@
 # DPRS — Analisis Awal & Rancangan Milestone 1
 
-> **Catatan (2026-12-09):** dokumen ini adalah analisis awal. Keputusan selanjutnya menggantikan sebagian isinya: database memakai **DuckDB**, bukan SQLite/SQLAlchemy/Alembic (ADR-04), dan engine OCR ditentukan lewat benchmark M4 (ADR-11). Lihat `ARCHITECTURE.md` untuk keputusan terkini.
+> **Catatan (2026-12-09):** dokumen ini adalah analisis awal. Keputusan selanjutnya menggantikan sebagian isinya: database memakai **DuckDB**, bukan SQLite/SQLAlchemy/Alembic (ADR-04), dan engine OCR ditentukan lewat benchmark M5 Extraction Engine (ADR-11). Lihat `ARCHITECTURE.md` untuk keputusan terkini.
+>
+> **Catatan (2026-12-10):** nomor milestone di dokumen ini (M3–M9, M5b) adalah *penomoran lama*. Roadmap yang berlaku adalah roadmap sementara M3–M12 di `PROJECT_STATUS.md`, beserta pemetaan nomor lama ke baru.
 
 Status: **DRAF v3 untuk direview** (belum ada kode aplikasi; sudah memasukkan analisis video)
 Tanggal: 9 Desember 2026

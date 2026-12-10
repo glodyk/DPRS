@@ -3,27 +3,54 @@
 Terakhir diperbarui: 2026-12-10
 
 ## Status saat ini
-**Fase: Milestone 2 — UI Skeleton diimplementasikan; Windows acceptance W1–W8 PASS** (diuji user pada commit `5778bba`, 2026-12-10; CI 6/6 PASS). M2 menunggu final review dan keputusan merge PR #2 (branch `milestone-2-ui-skeleton`, masih Draft). M1 diterima 2026-12-10 (W1–W14 PASS) dan di-merge ke `main` (`6bcd51e`).
+**Fase: Milestone 2 — UI Skeleton diterima** (Windows acceptance W1–W8 PASS, diuji user pada commit `5778bba`, 2026-12-10; CI 6/6 PASS; PR #2 di-merge ke `main`, `7d87eba`). Berikutnya: finalisasi PR #3 (dokumentasi arsitektur), lalu Tahap 1 M3 — Claim Submission & Document Input setelah disetujui user. M1 diterima 2026-12-10 (W1–W14 PASS) dan di-merge ke `main` (`6bcd51e`).
 
 ## Milestone
 | # | Milestone | Status | Kriteria penerimaan |
 |---|---|---|---|
 | 0 | Analisis & rancangan | ✅ Disetujui | `ANALISIS_AWAL.md`, `ARCHITECTURE.md`, `DATABASE.md` disetujui |
 | 1 | Project Foundation | ✅ Diterima 2026-12-10 (Windows W1–W14 PASS) | Kriteria 1–19 di laporan M1 |
-| 2 | UI Skeleton | 🟡 Acceptance Windows W1–W8 PASS (`5778bba`), menunggu final review | 12 kriteria dari user (2026-12-10): 7 modul dapat dinavigasi, status dari API aktual, empty/error state, **tanpa data atau proses fiktif**, lint/typecheck/build lulus, backend M1 tidak berubah |
-| 3 | Input Manager | ⚪ | Scan folder rekursif, metadata RS/layanan/SEP, tanda "dicurigai", daftar sebelum proses |
-| 4 | Processing Engine | ⚪ | Native/OCR per halaman, antrean, worker adaptif, retry, recovery setelah kill proses |
-| 5 | Markdown Engine | ⚪ | Markdown per dokumen sesuai format, validasi |
-| 5b | Document Classifier* | ⚪ | Klasifikasi halaman berbasis kata kunci, status lengkap/tidak lengkap |
-| 6 | Document Review | ⚪ | PDF + Markdown berdampingan, navigasi halaman sinkron |
-| 7 | Reporting | ⚪ | Export TXT, Excel, CSV, ringkasan |
-| 8 | Rekap Matching* | ⚪ | Impor rekap, pencocokan SEP & field |
-| 9 | Pengingat* | ⚪ | Teks pengingat per RS (kirim eksternal hanya jika disetujui) |
+| 2 | UI Skeleton | ✅ Diterima 2026-12-10 (Windows W1–W8 PASS pada `5778bba`; PR #2 di-merge ke `main`, `7d87eba`) | 12 kriteria dari user (2026-12-10): 7 modul dapat dinavigasi, status dari API aktual, empty/error state, **tanpa data atau proses fiktif**, lint/typecheck/build lulus, backend M1 tidak berubah |
+| 3 | Claim Submission & Document Input | ⚪ Fondasi | Pengajuan (satu jenis klaim, susulan/koreksi/kirim ulang + `submission_links`, `closed` menolak perubahan), registrasi PDF (konten + lokasi dengan nama file), episode/berkas dugaan tanpa deduplikasi otomatis, satu segmen dugaan per file, profil petugas, keputusan penugasan/penggabungan episode, `audit_events`, kunci HMAC (pembuatan, akses, backup/restore, rotasi) (ADR-40…46) |
+| 4 | Recap Import & Coverage | ⚪ | Impor TXT/XLSX e-Klaim berversi, penggabungan, cakupan SEP (luar rekap, rekap tanpa berkas). Menunggu contoh format (Q-19) |
+| 5 | Extraction Engine | ⚪ | Native/OCR per halaman (referensi `convert.py` v4), sinyal OCR, antrean, worker adaptif, retry, recovery setelah kill proses, benchmark |
+| 6 | Page Classification | ⚪ | Jenis per halaman + keyakinan + bukti, halaman lanjutan, `unknown`, segmentasi, aturan berversi per profil faskes, koreksi petugas |
+| 7 | Structured Extraction | ⚪ | Field + halaman sumber (SEP, INA-CBG P0; resume, penunjang P1), semua kemunculan identitas, kandidat ICD, Markdown + `dprs.extraction/1` |
+| 8 | Validation | ⚪ | Kelengkapan (checklist berversi), identitas (5 hasil), rekonsiliasi dasar rekap vs INA-CBG, fungsi kriteria "bersih" |
+| 9 | Review Workspace & Reporting (**MVP**) | ⚪ | Keputusan petugas, konfirmasi massal dengan 5 pengaman, laporan Excel/CSV/TXT, Dashboard tiga dimensi status |
+| 10 | Cost Reconciliation | ⚪ P1 | Billing per profil faskes; hanya komponen yang setara secara definisi (ADR-48) |
+| 11 | Claim Administration Tracking | ⚪ P1 | BAST, BAKB, Tolak, Pengembalian, batas waktu, peringatan di layar; tanpa kanal kirim keluar |
+| 12 | Monitoring & Integration | ⚪ P2 | PDCA, uji petik, DESKON fase 1 via API, cakupan FKTP bila disetujui |
 
-\* ditambahkan dari analisis video, disetujui user 2026-12-09 (dikerjakan setelah M5). Integrasi Telegram di M9 tetap menunggu persetujuan terpisah.
+Roadmap M3–M12 adalah **roadmap sementara** (arah disetujui user 2026-12-10; MVP di M9). Roadmap ini menggantikan M3–M9 lama: Input Manager → M3; Processing Engine → M5; Markdown Engine → M7; Document Classifier (M5b) → M6 + M8; Document Review dan Reporting → M9; Rekap Matching → M4 + M8 + M10; Pengingat → M11 (Telegram tidak diadopsi).
+
+## Keputusan arsitektur pemeriksaan klaim (disetujui 2026-12-10)
+Detail dan alasan: `ARCHITECTURE.md` §3.1–§3.3; entitas: `DATABASE.md` §2; kontrak data: `DOCUMENT_STANDARD.md`.
+
+| ID | Keputusan | ADR |
+|---|---|---|
+| Q-27 | Tidak ada asumsi satu PDF = satu SEP | ADR-40 |
+| Q-31 | Susulan, koreksi, kirim ulang = pengajuan baru yang berelasi; tidak menimpa | ADR-41 |
+| F-01 (C) | Pengajuan ber-ID sendiri, satu jenis klaim (RI/RJ), `submission_links` | ADR-42 |
+| F-02 (D) | Lima unit: file, halaman, segmen, episode SEP, berkas per pengajuan; `segment_assignments` berstatus usulan/dikonfirmasi/belum ditugaskan dengan riwayat | ADR-43 |
+| F-03 (C) | Fakta, temuan berversi, keputusan append-only; konfirmasi massal dengan 5 pengaman | ADR-44 |
+| F-04 (B) | Audit append-only tanpa nilai identitas; HMAC-SHA256 berkunci per instalasi dengan versi kunci | ADR-45 |
+| F-05 (B) | Profil petugas lokal sebagai atribusi, bukan autentikasi | ADR-46 |
+| Prinsip 4 | Aturan klinis/koding tidak di DPRS sampai batas DESKON disepakati | ADR-47 |
+| Prinsip 5 | Rekonsiliasi hanya pasangan yang setara; tarif INA-CBG ≠ total billing | ADR-48 |
+
+Tujuh invarian lintas milestone: `ARCHITECTURE.md` §3.2.
+
+Fondasi M3 vs fitur berikutnya:
+- **M3 (fondasi):** menyiapkan **model data dan kontrak minimal** yang dibutuhkan, bukan mengimplementasikan fungsi M4–M9 sekaligus. Isi: tabel `DATABASE.md` §2.3, aturan append-only (§2.5), nama file per lokasi (§2.7), pengajuan tertutup (§2.8), episode tanpa deduplikasi otomatis (§2.9), keterkaitan penugasan–keputusan–audit (§2.10), kunci HMAC (ARCHITECTURE §6.1), pemilihan profil, dan keputusan M3 (`assign`/`confirm` penugasan segmen, `merge` episode). Kolom yang baru dipakai milestone berikutnya boleh dibuat nullable atau ditambah lewat migrasi saat milestone itu.
+- **M4–M9 (fitur):** impor rekap (M4), teks halaman (M5), klasifikasi (M6), field + Markdown final + `dprs.extraction/1` (M7), temuan (M8), konfirmasi berkas dan laporan (M9). Tabel §2.4 dibuat pada milestone masing-masing tanpa mengubah arti tabel inti M3. Ketersediaan data per milestone untuk DESKON: INTEGRATION.md.
 
 ## Keputusan yang menunggu user
-- Q-25 (data yang dibutuhkan DESKON), Q-02 (spesifikasi laptop), Q-16 (lisensi bila didistribusikan), Q-19/Q-20 (contoh rekap & daftar dokumen wajib)
+- Q-25 (data dan fungsi yang sudah ada di DESKON: verifikasi klinis/koding, BAST/BAKB), Q-02 (spesifikasi laptop), Q-16 (lisensi bila didistribusikan)
+- Q-19 (contoh struktur rekap e-Klaim TXT/XLSX sintetis, kolom tarif RS dan Top Up) — prasyarat M4; Q-20 (daftar dokumen wajib per jenis klaim) — prasyarat M8
+- Q-35 (baru, untuk Tahap 1 M9): apakah ekspor laporan verifikasi membutuhkan kolom identitas seperti No. SEP. Sampai diputuskan, ekspor tidak memuat identitas pasien atau nama file sumber (ARCHITECTURE §6.2)
+- Q-26 (cakupan FKTP/Apotek/Optik), Q-28 (aturan BAKB dan batas BA: hari kalender/kerja), Q-29 (cek "resume tanpa ICD" administratif atau medis), Q-30 (target performa dan akurasi), Q-33 (jumlah format faskes), Q-34 (keseragaman cetakan INA-CBG)
+- Dijawab 2026-12-10: Q-27 (ADR-40), Q-31 (ADR-41)
 - Asumsi A-01…A-10
 - Lisensi PyMuPDF bila didistribusikan — Q-16
 
@@ -229,11 +256,14 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 - Belum ada unit test frontend (lint, typecheck, build, dan uji browser saja). Diusulkan mulai M2.
 
 ### Pekerjaan berikutnya
-- Final review PR #2 dan keputusan merge, lalu persiapan Milestone 3 — Input Manager.
+- Finalisasi PR #3 dan keputusan merge, lalu persiapan Milestone 3 — Claim Submission & Document Input (setelah disetujui user).
 
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-10 | PR #2 (M2 UI Skeleton) di-merge ke `main` (`7d87eba`) oleh user setelah final review (READY TO MERGE, tanpa temuan Critical/High/Medium); branch dokumentasi PR #3 diperbarui dari `main` | PROJECT_STATUS (PR #3) | CI 6/6 pada `cb1259d` |
+| 2026-12-10 | Koreksi dokumentasi setelah review user atas PR #3: nama file pindah ke lokasi; pengajuan `closed`; kunci HMAC (pembuatan, akses, backup/restore, rotasi, kehilangan; HMAC bukan enkripsi); episode tanpa SEP tidak dideduplikasi otomatis, penggabungan lewat keputusan; istilah pengajuan vs berkas klaim; keputusan merujuk `run_id` dan temuan; riwayat penugasan vs keputusan; matriks privasi per kanal; batas fondasi M3; ketersediaan data per milestone di INTEGRATION. ADR-40…49 dan invarian tidak berubah | ARCHITECTURE, DATABASE, DOCUMENT_STANDARD, API, INTEGRATION, PROJECT_STATUS, references/ (PR #3) | – (dokumentasi) |
+| 2026-12-10 | Keputusan arsitektur pemeriksaan klaim disetujui (Q-27, Q-31, F-01…F-05) dan dicatat sebagai ADR-40…49 + tujuh invarian; rancangan entitas; standar dokumen direvisi; roadmap sementara M3–M12; referensi OCR + referensi domain dibawa ke `main` | ARCHITECTURE, DATABASE, DOCUMENT_STANDARD, API, INTEGRATION, ENVIRONMENT, PROJECT_STATUS, references/ (PR dokumentasi) | – (dokumentasi) |
 | 2026-12-10 | Windows acceptance M2 W1–W8 PASS di laptop user, commit yang diuji `5778bba`; CI 6/6 PASS. PR #2 masih Draft dan belum di-merge | PROJECT_STATUS | Hasil user; CI 6/6 |
 | 2026-12-10 | M2 UI Skeleton: shell, 7 modul, status API, Vitest + Playwright, CI frontend Node 22/24 | `frontend/`, scripts, workflow, docs | Vitest 13, Playwright 9, lint/typecheck/build |
 | 2026-12-10 | PR #1 di-merge ke `main` (`6bcd51e`) | – | CI hijau |
@@ -243,12 +273,12 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 | 2026-12-10 | Perbaikan deteksi lock DuckDB di Windows (temuan W5); CI Windows + Linux | `app/db/connection.py`, tests, `.github/workflows/backend-tests.yml`, `scripts/diagnose_lock.py` | 76 lulus (Linux), semua lulus (windows-latest) |
 | 2026-12-10 | Referensi OCR diganti ke `convert.py` v4; ADR-11 diperbarui | `docs/references/OCR_REFERENCE_CONVERT_PY.md` (branch `docs/ocr-reference`), ARCHITECTURE, ENVIRONMENT | – |
 | 2026-12-09 | SQLite diganti DuckDB 2.0.1: migrasi SQL, writer tunggal, snapshot, backup, CLI | backend/app/db, migrations, tests, docs | 64 test lulus |
-| 2026-12-09 | Persyaratan lingkungan: tanpa Admin, Tesseract yang ada via `.env`, engine OCR via benchmark M4 | `ENVIRONMENT.md`, README, ARCHITECTURE | – |
+| 2026-12-09 | Persyaratan lingkungan: tanpa Admin, Tesseract yang ada via `.env`, engine OCR via benchmark M4 (*penomoran lama*; kini M5 Extraction Engine) | `ENVIRONMENT.md`, README, ARCHITECTURE | – |
 | 2026-12-09 | Milestone 1 diimplementasikan dan diuji | backend/, frontend/, scripts/, docs/ | 40 test + lint/type/build lulus |
 | 2026-12-09 | Rancangan + A-11 disetujui; referensi DESKON dicatat; M1 dimulai | docs | – |
 | 2026-12-09 | Repo ditetapkan: github.com/glodyk/DPRS (masih kosong). Rancangan integration-ready DESKON: API v1, UUIDv7, standar metadata/Markdown, storage per document_id | `ARCHITECTURE.md`, `API.md`, `DOCUMENT_STANDARD.md`, `INTEGRATION.md`, `DATABASE.md`, `ANALISIS_AWAL.md` | – |
-| 2026-12-09 | Keputusan: cek kelengkapan + rekap matching masuk ruang lingkup, setelah M5 | `PROJECT_STATUS.md`, `DATABASE.md` | – |
+| 2026-12-09 | Keputusan: cek kelengkapan + rekap matching masuk ruang lingkup, setelah M5 (*penomoran lama*; kini M4, M8, M10) | `PROJECT_STATUS.md`, `DATABASE.md` | – |
 | 2026-12-09 | Analisis video demo (frame), evaluasi arsitektur, rancangan M1, risiko | `ANALISIS_AWAL.md`, `docs/*` | – |
 
 ## Berikutnya
-Final review PR #2 dan keputusan merge, lalu persiapan Milestone 3 — Input Manager.
+Finalisasi PR #3 (dokumentasi arsitektur pemeriksaan klaim) dan keputusan merge. Setelah itu Tahap 1 M3 — Claim Submission & Document Input berdasarkan ADR-40…49, setelah disetujui user.
