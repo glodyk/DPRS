@@ -45,6 +45,32 @@ jobs:
         if: failure()
         run: python -m uv run python scripts/junit_annotations.py junit.xml
 
+  # Frontend: lint, typecheck, unit tests (Vitest), production build and UI smoke tests
+  # (Playwright, backend API mocked) on the Node.js versions in use (22 = minimum, 24 = user's laptop).
+  frontend:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
   # The PowerShell scripts the user runs for acceptance tests W5, W5b, W10 and W12,
   # executed in Windows PowerShell 5.1 exactly as documented in docs/PROJECT_STATUS.md.
   windows-scripts:

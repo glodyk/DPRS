@@ -123,7 +123,7 @@ Setelah mengubah API, perbarui kontrak: `cd backend && uv run python scripts/exp
 ## Struktur
 ```
 backend/    FastAPI (app/api, core, db, repositories, schemas, services, processors), migrations/*.sql, tests
-frontend/   Next.js + TypeScript + Tailwind
+frontend/   Next.js + TypeScript + Tailwind: src/app/(app) (7 modul), components/{layout,ui}, features/<modul>, config/navigation.ts, lib/api; e2e/ (Playwright)
 docs/       Arsitektur, database, API, standar dokumen, integrasi, status, openapi.json
 scripts/    dev.sh, check.sh (Linux/macOS); dev.ps1, stop.ps1, check.ps1, lock-tests.ps1 (Windows)
 data/       Runtime (diabaikan git)
