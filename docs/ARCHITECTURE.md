@@ -41,7 +41,7 @@ PDF sumber: dibaca langsung dari folder input (read-only)
 | ADR-08 | Unit kerja = halaman; checkpoint per halaman | Recovery, PDF campuran scan/digital, review per halaman | Usulan |
 | ADR-09 | Identitas file = SHA-256 konten + path relatif | Tidak memproses ulang file yang sama; deteksi perubahan | Usulan |
 | ADR-10 | PDF sumber read-only, direferensikan dari lokasi asli | Tidak menggandakan GB data; tidak ada risiko kehilangan | Usulan (A-03) |
-| ADR-11 | Engine OCR: **belum ditetapkan**. Kandidat PyMuPDF integrated OCR dan Tesseract CLI dibandingkan lewat benchmark di awal M4 (ENVIRONMENT.md §4). Bahasa `ind+eng`, DPI default 300 | Keputusan berbasis data di laptop user | Direvisi 2026-12-09 (sebelumnya: CLI) |
+| ADR-11 | Ekstraksi/OCR mengikuti referensi `convert.py` v4: native PyMuPDF lebih dulu, deteksi OCR per halaman (mode `auto/off/force`), OCR via PyMuPDF `get_textpage_ocr()` dengan folder `tessdata` yang sudah ada (diisi lewat `.env`, tanpa ubah PATH), `ind+eng`, DPI adaptif terhadap ukuran halaman (default 300, batas render 5000 px), sumber teks per halaman. OCR berjalan di proses worker dengan timeout per halaman. Tesseract CLI menjadi pembanding/fallback; parameter akhir ditetapkan lewat benchmark awal M4 (ENVIRONMENT.md §4). Detail: `docs/references/OCR_REFERENCE_CONVERT_PY.md` (branch `docs/ocr-reference`) | Tanpa Admin, tanpa PATH, memori terkendali; terbukti di skrip user | Direvisi 2026-12-10 (referensi convert.py v4). Asumsi: benchmark M4 tetap dijalankan |
 | ADR-12 | Konfigurasi: default kode → `.env` → tabel `settings` (UI) | Tanpa path absolut; dapat diubah dari UI | Usulan |
 | ADR-13 | Log tanpa isi teks dokumen/identitas pasien | Privasi data medis | Usulan |
 | ADR-14 | Klasifikasi dokumen hanya berbasis aturan (folder, nama file, kata kunci); tanpa AI | Sesuai permintaan; deterministik dan dapat diaudit | Ditetapkan user |
@@ -125,6 +125,7 @@ DPRS_DATA_DIR/                      (default ./data, di luar git)
 |---|---|---|
 | 2026-12-09 | Draf awal | Inisiasi proyek |
 | 2026-12-09 | ADR-04/05 direvisi: DuckDB menggantikan SQLite; ADR-27…29 | Keputusan user setelah evaluasi DuckDB |
+| 2026-12-10 | ADR-11 direvisi: referensi OCR utama `convert.py` v4 (PyMuPDF `get_textpage_ocr`, tessdata via `.env`, DPI adaptif) | Koreksi referensi oleh user |
 | 2026-12-09 | ADR-11 direvisi (engine via benchmark), ADR-26 (lingkungan tanpa Admin) | Keputusan user |
 | 2026-12-09 | ADR-23…25 dari implementasi M1 | Temuan saat implementasi |
 | 2026-12-09 | ADR-16…22: integration-ready untuk DESKON, API v1, UUIDv7, storage per document_id | Arahan user tentang ekosistem DESKON |

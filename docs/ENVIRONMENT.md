@@ -33,19 +33,19 @@ Aturan implementasi:
 - DPRS memiliki environment Python sendiri (`backend/.venv` via `uv`). Tidak memakai `pip install` global.
 - `convert.py` hanya menjadi referensi desain (`docs/references/OCR_REFERENCE_CONVERT_PY.md`).
 
-## 4. Engine OCR: diputuskan lewat benchmark di awal M4
-Belum ditetapkan. Dua kandidat dibandingkan pada sampel dan mesin yang sama (laptop user):
+## 4. Engine OCR: benchmark di awal M4
+Acuan (ADR-11, referensi `convert.py` v4): PyMuPDF `get_textpage_ocr()` dengan folder `tessdata` yang sudah ada. Benchmark menetapkan parameter (DPI, batas render, jumlah worker) dan membandingkannya dengan Tesseract CLI sebagai fallback. Kedua kandidat diuji pada sampel dan mesin yang sama (laptop user):
 
 | Kandidat | Butuh |
 |---|---|
-| A. PyMuPDF integrated OCR (`page.get_textpage_ocr()`), seperti `convert.py` | Folder `tessdata` yang sudah ada |
+| A. PyMuPDF integrated OCR (`page.get_textpage_ocr(tessdata=…)`), seperti `convert.py` v4 (acuan) | Hanya folder `tessdata` yang sudah ada (direncanakan `DPRS_TESSDATA_DIR`); `tesseract.exe` dan PATH tidak diperlukan |
 | B. Tesseract CLI (subprocess), memakai `tesseract.exe` yang sudah ada | Executable + `tessdata` yang sudah ada |
 
 Aspek perbandingan (ditetapkan user) dan cara ukur:
 | Aspek | Ukuran |
 |---|---|
 | Kualitas OCR | CER/WER terhadap teks acuan pada halaman sampel berlabel; ketepatan field kunci (No. SEP, No. RM, tanggal, nominal) |
-| Penggunaan RAM | Puncak RSS per worker (psutil) per halaman dan per dokumen |
+| Penggunaan RAM | Puncak RSS per worker (psutil) per halaman dan per dokumen, termasuk efek DPI adaptif (batas render 5000 px, direncanakan `DPRS_OCR_MAX_RENDER_PX`) |
 | Kecepatan | Detik per halaman (median, p95) pada 300 DPI; throughput dengan 1 dan N worker |
 | Stabilitas batch | Batch ≥ 500 halaman tanpa crash/kebocoran memori; perilaku pada PDF rusak |
 | Timeout & recovery | Kemampuan menghentikan halaman macet; dampak crash engine terhadap worker dan batch |
