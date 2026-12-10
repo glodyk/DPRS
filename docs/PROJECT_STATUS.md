@@ -84,7 +84,8 @@ Jalankan di PowerShell biasa (**bukan** "Run as administrator"). Catat hasil tia
 | W2 | `git clone …`; `git checkout milestone-1-foundation`; `Copy-Item .env.example .env`; isi `DPRS_TESSERACT_CMD` dengan path Tesseract yang ada | `.env` berisi path dengan `/` |
 | W3 | `cd backend; uv sync` | Python 3.13 dipakai/diunduh per-user; `duckdb==2.0.1` terpasang. Cek: `uv run python -c "import duckdb,sys; print(duckdb.__version__, sys.version)"` → `2.0.1 3.13.x` |
 | W4 | `cd ..\frontend; npm install` | Selesai tanpa error dan tanpa UAC |
-| W5 | `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` | `ALL CHECKS PASSED` (boleh ada 1 test symlink *skipped*) |
+| W5 | `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` | `ALL CHECKS PASSED` (*skipped* hanya boleh untuk test symlink bila Windows tidak mengizinkan symlink; test lock dan `test_windows_api_detects_holder…` harus *passed*) |
+| W5b | `cd backend; 1..5 \| % { uv run pytest -q tests/integration/test_database.py tests/unit/test_lock_classification.py -k "lock or cli or reopen" }` | Lima kali lulus, tanpa *failed* |
 
 **B. Operasi database**
 | # | Langkah | Hasil yang diharapkan |
@@ -105,6 +106,21 @@ Jalankan di PowerShell biasa (**bukan** "Run as administrator"). Catat hasil tia
 
 Bila satu langkah gagal, kirim pesan error lengkap dan output `uv run python -m app.cli info` (jika relevan).
 
+### Perbaikan setelah W5 di Windows user (2026-12-10)
+W5 user: 58 lulus, 3 gagal (`test_other_process_cannot_open_while_open_and_can_after_close`, `test_second_open_in_same_process_reports_lock_from_other_process`, `test_cli_when_stopped_and_when_running`).
+
+**Akar masalah** (direproduksi di runner GitHub Actions `windows-latest`, `scripts/diagnose_lock.py`): DuckDB di Windows tidak memakai kata "lock". Pesannya `IO Error: Cannot open file "…": The process cannot access the file because it is being used by another process.` + `File is already open in <exe> (PID n)`. Bagian pertama berasal dari OS dan **mengikuti bahasa Windows**. Klasifikasi lama (`"lock" in message`) selalu gagal di Windows, sehingga error jatuh ke `DatabaseOpenError`. Di test pertama, exception itu tidak tertangkap oleh probe, sehingga stdout kosong. Proteksi single-instance sendiri **tetap bekerja** (proses kedua memang ditolak); yang salah hanya klasifikasi dan pesannya.
+
+**Perbaikan** (`backend/app/db/connection.py`):
+1. Mengenali penanda yang ditulis DuckDB sendiri (berbahasa Inggris, tidak dilokalkan): `Could not set lock on file` / `Conflicting lock is held` (Linux/macOS), `File is already open in` (Windows).
+2. Di Windows, fallback yang tidak bergantung bahasa: `CreateFileW` pada file yang sama, lalu memeriksa error 32 (sharing violation) / 33 (lock violation). Diagnosis menunjukkan DuckDB membuka file dengan share mode 0, sehingga semua mode akses gagal dengan error 32 selama file dipegang.
+3. Pesan lock menyebut proses pemegang, mis. `Dipegang oleh: C:\…\python.exe (PID 8952)`.
+4. Error lain yang kebetulan memuat "lock" (mis. "block") tidak lagi salah diklasifikasi.
+
+**Test** (tidak ada yang dihapus atau dijadikan skip): probe kini mencetak tipe dan pesan exception asli. Probe read-only **dan** read-write sama-sama ditolak saat backend berjalan dan berhasil setelah berhenti. Ditambahkan test PID pemegang, 5 siklus buka/tutup, file rusak ≠ lock, pesan Windows berbahasa Indonesia tanpa suffix DuckDB, serta cek Windows API (hanya berjalan di Windows; di Linux tercatat skipped). CI `backend-tests` menjalankan seluruh test di Windows dan Linux, lalu menjalankan test lock 10 kali.
+
+**Hasil:** Linux 76 lulus, 1 skipped (test khusus Windows). `windows-latest` (Windows Server, UI bahasa Inggris, Python 3.13.17, DuckDB 2.0.1): semua test lulus dan test lock lulus 10 kali berturut-turut (commit `561abca`). **Validasi akhir tetap W5 di laptop user**, karena runner CI bukan laptop user dan bahasa Windows-nya berbeda.
+
 ### Penyimpangan dari rencana
 - Database diganti dari SQLite ke DuckDB atas keputusan user (ADR-04 direvisi).
 - Health tidak menampilkan path data dir (ADR-25).
@@ -117,6 +133,8 @@ Bila satu langkah gagal, kirim pesan error lengkap dan output `uv run python -m 
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-10 | Perbaikan deteksi lock DuckDB di Windows (temuan W5); CI Windows + Linux | `app/db/connection.py`, tests, `.github/workflows/backend-tests.yml`, `scripts/diagnose_lock.py` | 76 lulus (Linux), semua lulus (windows-latest) |
+| 2026-12-10 | Referensi OCR diganti ke `convert.py` v4; ADR-11 diperbarui | `docs/references/OCR_REFERENCE_CONVERT_PY.md` (branch `docs/ocr-reference`), ARCHITECTURE, ENVIRONMENT | – |
 | 2026-12-09 | SQLite diganti DuckDB 2.0.1: migrasi SQL, writer tunggal, snapshot, backup, CLI | backend/app/db, migrations, tests, docs | 64 test lulus |
 | 2026-12-09 | Persyaratan lingkungan: tanpa Admin, Tesseract yang ada via `.env`, engine OCR via benchmark M4 | `ENVIRONMENT.md`, README, ARCHITECTURE | – |
 | 2026-12-09 | Milestone 1 diimplementasikan dan diuji | backend/, frontend/, scripts/, docs/ | 40 test + lint/type/build lulus |
