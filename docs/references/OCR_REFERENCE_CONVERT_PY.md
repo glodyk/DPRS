@@ -59,13 +59,13 @@ Yang **tidak berubah**: OCR per halaman, mode `auto/off/force`, `ind+eng`, `full
 | Satu proses, sinkron, per berkas | Job batch, antrean di DuckDB lewat single writer, worker **proses** paralel adaptif (ADR-06/07/27) | Ribuan berkas, RAM terbatas |
 | `get_textpage_ocr()` di proses yang sama, tanpa timeout | OCR di proses worker; timeout per halaman dengan menghentikan dan menyalakan ulang worker; halaman lain tidak terdampak | `get_textpage_ocr()` tidak punya timeout dan crash di MuPDF/Tesseract ikut menjatuhkan prosesnya |
 | OCR gagal → dokumen gagal | Gagal per halaman → dokumen `partial`; retry per halaman dengan batas | Satu halaman rusak tidak membuang halaman lain |
-| Hasil di memori, ditulis di akhir | Checkpoint per halaman (`documents/<id>/pages/NNNN.txt`), Markdown dirakit di akhir (ARCHITECTURE §4.1) | Resume setelah crash/mati listrik |
+| Hasil di memori, ditulis di akhir | Checkpoint per halaman (`documents/<id>/pages/NNNN.txt`) di M5; Markdown final dan `dprs.extraction/1` dibuat ulang dari tabel di M7 (ARCHITECTURE §4, §4.1) | Resume setelah crash/mati listrik |
 | `find_tessdata()` dengan banyak kandidat | `DPRS_TESSDATA_DIR` di `.env` sebagai sumber utama; kandidat v4 (folder di samping `DPRS_TESSERACT_CMD`, `%LOCALAPPDATA%`, `Program Files`) sebagai **saran** saat setup/health check, bukan pencarian diam-diam saat batch | Konfigurasi eksplisit dan dapat diaudit; tetap tanpa PATH |
 | `TESSDATA_PREFIX` dari environment | Tidak dibaca otomatis; bila perlu diisi lewat `DPRS_TESSDATA_DIR` | Hindari ketergantungan pada environment global (bisa milik `markitdown-project`) |
 | Batas 5000 px tetap | `DPRS_OCR_DPI` (300) + `DPRS_OCR_MAX_RENDER_PX` (5000) dapat diatur; DPI aktual disimpan per halaman | Dikalibrasi bersama jumlah worker dan RAM |
 | `page_needs_ocr()` 3 aturan | Baseline aturan v4 + sinyal tambahan §5; ambang dapat diatur; alasan disimpan per halaman | Dapat diaudit dan dikalibrasi |
 | `words_to_lines()` | Ide dipakai ulang (implementasi sendiri, dites) di M5 (Extraction Engine) untuk native dan OCR | Kolom tabel/formulir klaim tetap terbaca |
-| Komentar `Halaman n \| Sumber` + blok kode | Komentar `<!-- dprs:page n=… method=native\|ocr reason=… dpi=… -->` sesuai `dprs.document/1`; blok kode vs tabel Markdown diputuskan di M5 | Satu format standar untuk review, ekspor, DESKON |
+| Komentar `Halaman n \| Sumber` + blok kode | Komentar `<!-- dprs:page n=… method=native\|ocr reason=… dpi=… -->` sesuai `dprs.document/1`; metadata per halaman disimpan di M5, format Markdown final (blok kode vs tabel) diputuskan di M7 | Satu format standar untuk review, ekspor, DESKON |
 | `resume_medis`, `berkas_klaim`, JSON, anonimisasi | **Tidak** di M5. Modul domain kini tersedia dan menjadi referensi M6–M8 (§8); aturan klinis/koding tidak diadopsi (ADR-47) | Di luar cakupan OCR |
 | Input gambar dan MarkItDown untuk DOCX/XLSX | Tidak di M5 (asumsi: berkas klaim BPJS berupa PDF). Dapat ditambah kemudian | Fokus |
 
@@ -136,3 +136,9 @@ Kedua modul domain milik user menjadi referensi **logika** untuk M6–M8, bukan 
 | `convert.py --anonymize` | Log "berkas #n", keluaran dinamai hash | Prinsip diadopsi | M3+ | Invarian 5: log dan nama file keluaran tanpa identitas |
 
 Penormalan identitas untuk M8 (dari logika `redact` dan daftar gelar `collect_identifiers`): nomor dibandingkan sebagai digit; nama dinormalisasi tanpa gelar/sapaan; tanggal lewat `parse_date`. Nilai OCR dan perbedaan nama menghasilkan `needs_review`, bukan `mismatch`.
+
+## 9. Riwayat perubahan
+| Tanggal | Perubahan |
+|---|---|
+| 2026-12-10 | Referensi `convert.py` v4; penomoran milestone mengikuti roadmap sementara; §8 referensi domain |
+| 2026-12-10 | Review PR #3: M5 menyimpan teks dan metadata per halaman; Markdown final dan `dprs.extraction/1` di M7 (§4) |

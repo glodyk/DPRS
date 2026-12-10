@@ -11,7 +11,7 @@ Terakhir diperbarui: 2026-12-10
 | 0 | Analisis & rancangan | ✅ Disetujui | `ANALISIS_AWAL.md`, `ARCHITECTURE.md`, `DATABASE.md` disetujui |
 | 1 | Project Foundation | ✅ Diterima 2026-12-10 (Windows W1–W14 PASS) | Kriteria 1–19 di laporan M1 |
 | 2 | UI Skeleton | 🟡 Rencana disetujui | 12 kriteria dari user (2026-12-10): 7 modul dapat dinavigasi, status dari API aktual, empty/error state, **tanpa data atau proses fiktif**, lint/typecheck/build lulus, backend M1 tidak berubah |
-| 3 | Claim Submission & Document Input | ⚪ Fondasi | Pengajuan (satu jenis klaim, susulan/koreksi/kirim ulang + `submission_links`), registrasi PDF, episode/berkas dugaan, satu segmen dugaan per file, profil petugas, `review_decisions`, `audit_events`, kunci HMAC (ADR-40…46) |
+| 3 | Claim Submission & Document Input | ⚪ Fondasi | Pengajuan (satu jenis klaim, susulan/koreksi/kirim ulang + `submission_links`, `closed` menolak perubahan), registrasi PDF (konten + lokasi dengan nama file), episode/berkas dugaan tanpa deduplikasi otomatis, satu segmen dugaan per file, profil petugas, keputusan penugasan/penggabungan episode, `audit_events`, kunci HMAC (pembuatan, akses, backup/restore, rotasi) (ADR-40…46) |
 | 4 | Recap Import & Coverage | ⚪ | Impor TXT/XLSX e-Klaim berversi, penggabungan, cakupan SEP (luar rekap, rekap tanpa berkas). Menunggu contoh format (Q-19) |
 | 5 | Extraction Engine | ⚪ | Native/OCR per halaman (referensi `convert.py` v4), sinyal OCR, antrean, worker adaptif, retry, recovery setelah kill proses, benchmark |
 | 6 | Page Classification | ⚪ | Jenis per halaman + keyakinan + bukti, halaman lanjutan, `unknown`, segmentasi, aturan berversi per profil faskes, koreksi petugas |
@@ -42,12 +42,13 @@ Detail dan alasan: `ARCHITECTURE.md` §3.1–§3.3; entitas: `DATABASE.md` §2; 
 Tujuh invarian lintas milestone: `ARCHITECTURE.md` §3.2.
 
 Fondasi M3 vs fitur berikutnya:
-- **M3 (fondasi, wajib):** semua tabel di `DATABASE.md` §2.3, aturan append-only (§2.5), kunci HMAC, pemilihan profil, keputusan pertama (koreksi manual).
-- **M4–M9 (fitur):** tabel §2.4 dibuat pada milestone masing-masing tanpa mengubah tabel inti M3.
+- **M3 (fondasi):** menyiapkan **model data dan kontrak minimal** yang dibutuhkan, bukan mengimplementasikan fungsi M4–M9 sekaligus. Isi: tabel `DATABASE.md` §2.3, aturan append-only (§2.5), nama file per lokasi (§2.7), pengajuan tertutup (§2.8), episode tanpa deduplikasi otomatis (§2.9), keterkaitan penugasan–keputusan–audit (§2.10), kunci HMAC (ARCHITECTURE §6.1), pemilihan profil, dan keputusan M3 (`assign`/`confirm` penugasan segmen, `merge` episode). Kolom yang baru dipakai milestone berikutnya boleh dibuat nullable atau ditambah lewat migrasi saat milestone itu.
+- **M4–M9 (fitur):** impor rekap (M4), teks halaman (M5), klasifikasi (M6), field + Markdown final + `dprs.extraction/1` (M7), temuan (M8), konfirmasi berkas dan laporan (M9). Tabel §2.4 dibuat pada milestone masing-masing tanpa mengubah arti tabel inti M3. Ketersediaan data per milestone untuk DESKON: INTEGRATION.md.
 
 ## Keputusan yang menunggu user
 - Q-25 (data dan fungsi yang sudah ada di DESKON: verifikasi klinis/koding, BAST/BAKB), Q-02 (spesifikasi laptop), Q-16 (lisensi bila didistribusikan)
 - Q-19 (contoh struktur rekap e-Klaim TXT/XLSX sintetis, kolom tarif RS dan Top Up) — prasyarat M4; Q-20 (daftar dokumen wajib per jenis klaim) — prasyarat M8
+- Q-35 (baru, untuk Tahap 1 M9): apakah ekspor laporan verifikasi membutuhkan kolom identitas seperti No. SEP. Sampai diputuskan, ekspor tidak memuat identitas pasien atau nama file sumber (ARCHITECTURE §6.2)
 - Q-26 (cakupan FKTP/Apotek/Optik), Q-28 (aturan BAKB dan batas BA: hari kalender/kerja), Q-29 (cek "resume tanpa ICD" administratif atau medis), Q-30 (target performa dan akurasi), Q-33 (jumlah format faskes), Q-34 (keseragaman cetakan INA-CBG)
 - Dijawab 2026-12-10: Q-27 (ADR-40), Q-31 (ADR-41)
 - Asumsi A-01…A-10
@@ -203,6 +204,7 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-10 | Koreksi dokumentasi setelah review user atas PR #3: nama file pindah ke lokasi; pengajuan `closed`; kunci HMAC (pembuatan, akses, backup/restore, rotasi, kehilangan; HMAC bukan enkripsi); episode tanpa SEP tidak dideduplikasi otomatis, penggabungan lewat keputusan; istilah pengajuan vs berkas klaim; keputusan merujuk `run_id` dan temuan; riwayat penugasan vs keputusan; matriks privasi per kanal; batas fondasi M3; ketersediaan data per milestone di INTEGRATION. ADR-40…49 dan invarian tidak berubah | ARCHITECTURE, DATABASE, DOCUMENT_STANDARD, API, INTEGRATION, PROJECT_STATUS, references/ (PR #3) | – (dokumentasi) |
 | 2026-12-10 | Keputusan arsitektur pemeriksaan klaim disetujui (Q-27, Q-31, F-01…F-05) dan dicatat sebagai ADR-40…49 + tujuh invarian; rancangan entitas; standar dokumen direvisi; roadmap sementara M3–M12; referensi OCR + referensi domain dibawa ke `main` | ARCHITECTURE, DATABASE, DOCUMENT_STANDARD, API, INTEGRATION, ENVIRONMENT, PROJECT_STATUS, references/ (PR dokumentasi) | – (dokumentasi) |
 | 2026-12-10 | Windows acceptance M1 W1–W14 PASS di laptop user (`f0036a8`); M1 diterima; rencana M2 Tahap 1 disetujui (K1 basis `main`, K2 folder lokal, K3 `lucide-react`, K4 Vitest + Playwright proporsional) | PROJECT_STATUS | Hasil user |
 | 2026-12-10 | Temuan W12: `stop.ps1` menelusuri leluhur proses tervalidasi (venv launcher + Python terkelola uv); regression test `scripts/tests/stop.tests.ps1`; job CI `windows-uv-managed-python` | `scripts/stop.ps1`, `scripts/tests/stop.tests.ps1`, workflow, PROJECT_STATUS | CI: 6/6 dan 5/5 PASS; versi lama terbukti gagal |
