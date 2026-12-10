@@ -39,7 +39,7 @@ jobs:
       - name: Lock tests repeated 10x
         run: |
           for i in $(seq 1 10); do
-            python -m uv run pytest -q tests/integration/test_database.py -k "lock or cli" || exit 1
+            python -m uv run pytest -q tests/integration/test_database.py tests/unit/test_lock_classification.py -k "lock or cli or reopen" || exit 1
           done
       - name: Failures as annotations
         if: failure()

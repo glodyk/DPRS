@@ -11,6 +11,8 @@ DBeaver, a second DPRS) can open it, not even read-only, while DPRS runs. Use sn
 from __future__ import annotations
 
 import logging
+import os
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -32,6 +34,88 @@ class DatabaseLockedError(DatabaseError):
 
 class DatabaseOpenError(DatabaseError):
     pass
+
+
+# How "another process holds the file" shows up (verified with DuckDB 2.0.1, see
+# scripts/diagnose_lock.py and the backend-tests CI on windows-latest):
+#
+# * Linux/macOS: DuckDB takes an fcntl lock and writes its OWN English text:
+#     IO Error: Could not set lock on file "...": Conflicting lock is held in <exe> (PID n)
+# * Windows: no "lock" wording at all. The first part is the OS message (localized, e.g.
+#   Indonesian on an Indonesian Windows), DuckDB then appends its own English text from the
+#   Restart Manager, which can be missing when the holder cannot be inspected:
+#     IO Error: Cannot open file "...": The process cannot access the file because it is
+#     being used by another process.\r\n\nFile is already open in \n<exe> (PID n)
+#
+# The old check `"lock" in message` therefore never matched on Windows, and could also
+# misclassify unrelated errors that merely contain "lock" (e.g. "block").
+_LOCK_MARKERS = (
+    "could not set lock on file",
+    "conflicting lock is held",
+    "file is already open in",
+)
+_HOLDER_RE = re.compile(r"(?:is held in|is already open in)\s*(?P<holder>[^\r\n]*?\(PID \d+\))")
+
+# Windows error codes for "another process has the file open" (locale independent).
+_ERROR_SHARING_VIOLATION = 32
+_ERROR_LOCK_VIOLATION = 33
+_IS_WINDOWS = os.name == "nt"
+
+
+def _windows_file_in_use(path: Path, read_only: bool) -> bool:
+    """Ask Windows directly whether another process holds ``path`` (no message parsing).
+
+    Opens the file with the same access DuckDB needs and checks for a sharing/lock
+    violation. The handle is closed immediately; nothing is read or written.
+    """
+    import ctypes  # noqa: PLC0415 - Windows only
+    from ctypes import wintypes  # noqa: PLC0415
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined,unused-ignore]
+    create = kernel32.CreateFileW
+    create.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    ]
+    create.restype = wintypes.HANDLE
+    generic_read, generic_write = 0x80000000, 0x40000000
+    file_share_read, open_existing, normal = 0x1, 3, 0x80
+    access = generic_read if read_only else generic_read | generic_write
+    handle = create(str(path), access, file_share_read, None, open_existing, normal, None)
+    if handle is None or handle == wintypes.HANDLE(-1).value:
+        code = ctypes.get_last_error()  # type: ignore[attr-defined,unused-ignore]
+        return code in (_ERROR_SHARING_VIOLATION, _ERROR_LOCK_VIOLATION)
+    kernel32.CloseHandle(handle)
+    return False
+
+
+def is_lock_error(exc: BaseException, path: Path, *, read_only: bool) -> bool:
+    """True if ``exc`` (from duckdb.connect) means another process holds the database."""
+    if not isinstance(exc, duckdb.IOException):
+        return False
+    message = str(exc).lower()
+    if any(marker in message for marker in _LOCK_MARKERS):
+        return True
+    if _IS_WINDOWS and path.exists():
+        return _windows_file_in_use(path, read_only)
+    return False
+
+
+def lock_holder(exc: BaseException) -> str | None:
+    """The process DuckDB reports as holding the file, e.g. ``C:\\...\\python.exe (PID 42)``."""
+    match = _HOLDER_RE.search(str(exc))
+    return match.group("holder").strip() if match else None
+
+
+LOCKED_MESSAGE = (
+    "Database sedang dipakai proses lain (DPRS lain yang masih berjalan, DuckDB CLI, atau "
+    "DBeaver). Tutup proses tersebut, atau gunakan snapshot untuk analisis saat DPRS berjalan."
+)
 
 
 def connection_config(
@@ -56,12 +140,10 @@ def connect(
             str(path), read_only=read_only, config=connection_config(memory_limit, threads)
         )
     except duckdb.IOException as exc:
-        if "lock" in str(exc).lower():
-            raise DatabaseLockedError(
-                "Database sedang dipakai proses lain (DPRS lain yang masih berjalan, DuckDB "
-                "CLI, atau DBeaver). Tutup proses tersebut, atau gunakan snapshot untuk "
-                "analisis saat DPRS berjalan."
-            ) from exc
+        if is_lock_error(exc, path, read_only=read_only):
+            holder = lock_holder(exc)
+            detail = f" Dipegang oleh: {holder}." if holder else ""
+            raise DatabaseLockedError(LOCKED_MESSAGE + detail) from exc
         raise DatabaseOpenError(f"Database tidak dapat dibuka: {exc}") from exc
     except duckdb.Error as exc:
         raise DatabaseOpenError(

@@ -21,9 +21,20 @@ import duckdb
 GHA = "--gha" in sys.argv
 
 
+_LINES: list[str] = []
+
+
 def out(label: str, value: object) -> None:
     text = f"{label}: {value!r}".replace("\r", "\\r").replace("\n", "\\n")
-    print(f"::notice title=diagnose_lock::{text}" if GHA else text, flush=True)
+    _LINES.append(text)
+    if not GHA:
+        print(text, flush=True)
+
+
+def flush_gha() -> None:
+    # GitHub keeps only a few annotations per step: emit everything as ONE annotation.
+    body = "%0A".join(line.replace("%", "%25") for line in _LINES)
+    print(f"::notice title=diagnose_lock::{body}", flush=True)
 
 
 HOLDER = (
@@ -119,4 +130,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        if GHA:
+            flush_gha()

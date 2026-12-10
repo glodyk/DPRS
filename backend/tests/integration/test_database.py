@@ -130,30 +130,106 @@ def test_discover_rejects_gaps(tmp_path: Path) -> None:
 
 
 # Lock -----------------------------------------------------------------------------------
+# A second process (CLI, DuckDB CLI, DBeaver, a second DPRS) must be refused with
+# DatabaseLockedError while DPRS holds the database, on Windows AND Linux. The probe prints
+# the exception type and message so a failure shows the real DuckDB/OS error.
 LOCK_PROBE = (
-    "import sys; from app.db.connection import connect, DatabaseLockedError\n"
+    "import sys; from pathlib import Path\n"
+    "from app.db.connection import connect\n"
     "try:\n"
-    "    connect(__import__('pathlib').Path(sys.argv[1]), memory_limit='64MB', threads=1,"
-    " read_only=True).close(); print('OPENED')\n"
-    "except DatabaseLockedError: print('LOCKED')\n"
+    "    connect(Path(sys.argv[1]), memory_limit='64MB', threads=1,"
+    " read_only=sys.argv[2] == 'ro').close()\n"
+    "    print('OPENED')\n"
+    "except Exception as e:\n"
+    "    print(type(e).__name__); print(e)\n"
 )
 
 
-def test_other_process_cannot_open_while_open_and_can_after_close(db: Database) -> None:
-    assert run_py(LOCK_PROBE, db.path).stdout.strip() == "LOCKED"
+def probe(path: Path, mode: str = "ro") -> tuple[str, str]:
+    result = subprocess.run(
+        [sys.executable, "-c", LOCK_PROBE, str(path), mode],
+        cwd=BACKEND_DIR,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    lines = result.stdout.strip().splitlines()
+    assert lines, f"probe printed nothing; stderr:\n{result.stderr}"
+    return lines[0], "\n".join(lines[1:])
+
+
+@pytest.mark.parametrize("mode", ["ro", "rw"])
+def test_other_process_cannot_open_while_open_and_can_after_close(db: Database, mode: str) -> None:
+    kind, message = probe(db.path, mode)
+    assert kind == DatabaseLockedError.__name__, message
+    assert "dipakai proses lain" in message
     db.close()
-    assert run_py(LOCK_PROBE, db.path).stdout.strip() == "OPENED"
+    kind, message = probe(db.path, mode)
+    assert kind == "OPENED", message
     db.open()  # for fixture teardown
+
+
+def test_lock_message_names_the_holding_process(db: Database) -> None:
+    kind, message = probe(db.path)
+    assert kind == DatabaseLockedError.__name__, message
+    assert f"(PID {os.getpid()})" in message
 
 
 def test_second_open_in_same_process_reports_lock_from_other_process(db: Database) -> None:
     result = run_py(
         "import sys; from pathlib import Path; from app.db.connection import Database\n"
         "d = Database(Path(sys.argv[1]), memory_limit='64MB', threads=1)\n"
-        "try:\n    d.open()\nexcept Exception as e:\n    print(type(e).__name__)\n",
+        "try:\n    d.open()\nexcept Exception as e:\n    print(type(e).__name__); print(e)\n",
         db.path,
     )
-    assert result.stdout.strip() == DatabaseLockedError.__name__
+    assert result.stdout.strip().splitlines()[0] == DatabaseLockedError.__name__, (
+        result.stdout + result.stderr
+    )
+
+
+def test_reopen_after_close_many_times(tmp_path: Path) -> None:
+    """Normal stop/start cycles: the file is released every time (Windows handle release)."""
+    path = tmp_path / "cycle.duckdb"
+    for _ in range(5):
+        db = open_db(path)
+        db.close()
+        kind, message = probe(path, "rw")
+        assert kind == "OPENED", message
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows API check (runs on Windows/CI)")
+def test_windows_api_detects_holder_independent_of_message_language(tmp_path: Path) -> None:
+    """The fallback used when the localized OS message lacks DuckDB's English suffix."""
+    from app.db.connection import _windows_file_in_use
+
+    path = tmp_path / "held.duckdb"
+    holder = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import sys, duckdb; c = duckdb.connect(sys.argv[1]); "
+            "print('READY', flush=True); sys.stdin.read()",
+            str(path),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert holder.stdout is not None and holder.stdout.readline().strip() == "READY"
+        assert _windows_file_in_use(path, read_only=True)
+        assert _windows_file_in_use(path, read_only=False)
+    finally:
+        holder.communicate("", timeout=60)
+    assert not _windows_file_in_use(path, read_only=True)
+    assert not _windows_file_in_use(path, read_only=False)
+
+
+def test_non_lock_io_error_is_not_reported_as_lock(tmp_path: Path) -> None:
+    bad = tmp_path / "not-a-database.duckdb"
+    bad.write_bytes(b"this is not a duckdb file, block block lock" * 100)
+    kind, message = probe(bad, "ro")
+    assert kind == "DatabaseOpenError", message
 
 
 # Single writer ------------------------------------------------------------------------------
@@ -266,7 +342,9 @@ def test_cli_when_stopped_and_when_running(tmp_path: Path, settings: Settings) -
     migrations.migrate(db, data_dir / "backups")
 
     running = _cli(data_dir, "info")
-    assert running.returncode == 2 and "dipakai proses lain" in running.stderr
+    assert running.returncode == 2, running.stderr
+    assert "dipakai proses lain" in running.stderr, running.stderr
+    assert f"(PID {os.getpid()})" in running.stderr, running.stderr
 
     db.close()
     info = _cli(data_dir, "info")
