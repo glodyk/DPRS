@@ -1,6 +1,8 @@
 # Evaluasi DuckDB sebagai Database Utama DPRS
 
 Status: EVALUASI (belum ada perubahan kode) · 2026-12-09
+
+> **Catatan (2026-12-10):** evaluasi ini adalah catatan historis; keputusannya sudah diterapkan di M1 (ADR-04, ADR-05, ADR-27…29). Nomor milestone disesuaikan dengan roadmap sementara M3–M12 (`PROJECT_STATUS.md`); nomor lama ditandai *penomoran lama*. Hasil uji, angka, dan keputusan tidak berubah.
 Versi yang diuji: **DuckDB 2.0.1** (LTS, rilis 20 Nov 2026), Python 3.13, `duckdb-engine` 0.17.0, SQLAlchemy 2.1, Linux. Uji empiris dijalankan di lingkungan pengembangan, bukan di laptop user.
 
 ## Ringkasan rekomendasi
@@ -22,7 +24,7 @@ Konsekuensi terbesar yang perlu Anda terima: **selama DPRS berjalan, file databa
 | Checkpoint per halaman | sangat sering saat batch | ⚠️ Dengan syarat 2 | Checkpoint utama = file halaman; DB diperbarui berkelompok |
 | Processing logs / activity | append-only | ✅ Baik bila berkelompok | Insert massal efisien; insert satu per satu lambat |
 | Teks hasil ekstraksi per halaman | teks panjang, dicari dan diekspor | ✅ Baik | Kompresi kolom; `ILIKE` pada ratusan ribu halaman cepat; `COPY TO` CSV/Parquet bawaan |
-| Rekap, pencocokan (M7/M8) | join dan agregasi, impor CSV | ✅ Sangat baik | `read_csv` bawaan untuk file rekap. Excel tetap via openpyxl karena ekstensi `excel` perlu diunduh |
+| Rekap, pencocokan (impor rekap M4, pencocokan/validasi M8, rekonsiliasi biaya M10; *penomoran lama: M7/M8*) | join dan agregasi, impor CSV | ✅ Sangat baik | `read_csv` bawaan untuk file rekap. Excel tetap via openpyxl karena ekstensi `excel` perlu diunduh |
 
 ## 2. Transaksi dan concurrent write (hasil uji)
 
@@ -88,7 +90,7 @@ Perkiraan: satu sesi kerja, tetap di PR #1, dengan seluruh test dan pemeriksaan 
 ## 7. Risiko & trade-off
 | Risiko | Dampak | Mitigasi |
 |---|---|---|
-| Lock eksklusif file | Tidak bisa query DB dari tool lain saat DPRS jalan | Fitur snapshot (`EXPORT DATABASE`/Parquet) di M7; analisis lewat API/laporan |
+| Lock eksklusif file | Tidak bisa query DB dari tool lain saat DPRS jalan | Fitur snapshot (`EXPORT DATABASE`/Parquet) sudah tersedia sejak M1 (ADR-29; rencana awal menyebutnya M7); analisis lewat API/laporan |
 | Transaksi kecil lambat (~120× lebih lambat dari SQLite) | Hambatan pada halaman native yang cepat | Commit berkelompok; checkpoint berbasis file |
 | Konflik write-write | Error acak bila ada dua penulis | Satu thread penulis + test |
 | RAM dipakai DuckDB | Berebut dengan OCR | `memory_limit` dan `threads` dibatasi, dipantau di health |
@@ -98,4 +100,4 @@ Perkiraan: satu sesi kerja, tetap di PR #1, dengan seluruh test dan pemeriksaan 
 | Integrasi DESKON | Tidak ada dampak | DESKON tetap hanya lewat API; tidak mengakses file DB |
 
 ## 8. Alternatif yang dipertimbangkan
-**Hybrid (SQLite untuk state operasional + DuckDB untuk analitik).** Ini paling cocok secara teknis untuk pola tulis kecil-sering. Namun ada dua database, dua jalur migrasi, dan sinkronisasi di antaranya, sehingga bertentangan dengan prinsip "jangan menambah kompleksitas". Opsi ini **tidak direkomendasikan sekarang**, tetapi bisa menjadi jalan keluar bila benchmark M4 menunjukkan penulisan DB menjadi hambatan nyata.
+**Hybrid (SQLite untuk state operasional + DuckDB untuk analitik).** Ini paling cocok secara teknis untuk pola tulis kecil-sering. Namun ada dua database, dua jalur migrasi, dan sinkronisasi di antaranya, sehingga bertentangan dengan prinsip "jangan menambah kompleksitas". Opsi ini **tidak direkomendasikan sekarang**, tetapi bisa menjadi jalan keluar bila benchmark M5 (Extraction Engine; *penomoran lama: M4*) menunjukkan penulisan DB menjadi hambatan nyata.
