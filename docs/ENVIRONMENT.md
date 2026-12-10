@@ -20,12 +20,12 @@ Konfigurasi di `.env` DPRS (contoh; sesuaikan dengan lokasi instalasi yang ada):
 ```dotenv
 DPRS_TESSERACT_CMD=C:/Users/<nama>/AppData/Local/Tesseract-OCR/tesseract.exe
 DPRS_OCR_LANG=ind+eng
-# Disiapkan untuk M4 (engine PyMuPDF butuh folder tessdata; belum dipakai di M1):
+# Disiapkan untuk M5 Extraction Engine (engine PyMuPDF butuh folder tessdata; belum dipakai di M1):
 # DPRS_TESSDATA_DIR=C:/Users/<nama>/AppData/Local/Tesseract-OCR/tessdata
 ```
 Aturan implementasi:
 - Path dibaca dari konfigurasi, lalu diteruskan **langsung** ke subprocess atau ke PyMuPDF (`tessdata=`). DPRS tidak memodifikasi `os.environ["PATH"]` (berbeda dengan script lama). Jika `TESSDATA_PREFIX` diperlukan, ia diberikan hanya ke environment subprocess yang dipanggil, bukan ke proses DPRS atau sistem.
-- Jika `DPRS_TESSERACT_CMD` tidak diisi, DPRS boleh *mencari* (read-only) di lokasi umum: PATH, `%LOCALAPPDATA%\Tesseract-OCR`, `C:\Program Files\Tesseract-OCR`, `C:\Program Files (x86)\Tesseract-OCR`. Hasil pencarian ditampilkan di health check, tanpa ditulis ke mana pun. (Diimplementasikan saat M4; di M1 isi `DPRS_TESSERACT_CMD`.)
+- Jika `DPRS_TESSERACT_CMD` tidak diisi, DPRS boleh *mencari* (read-only) di lokasi umum: PATH, `%LOCALAPPDATA%\Tesseract-OCR`, `C:\Program Files\Tesseract-OCR`, `C:\Program Files (x86)\Tesseract-OCR`. Hasil pencarian ditampilkan di health check, tanpa ditulis ke mana pun. (Diimplementasikan saat M5; di M1 isi `DPRS_TESSERACT_CMD`.)
 - Health check memverifikasi versi dan bahasa `ind`/`eng` secara read-only (`--version`, `--list-langs`).
 
 ## 3. Isolasi dari project lama
@@ -33,7 +33,7 @@ Aturan implementasi:
 - DPRS memiliki environment Python sendiri (`backend/.venv` via `uv`). Tidak memakai `pip install` global.
 - `convert.py` hanya menjadi referensi desain (`docs/references/OCR_REFERENCE_CONVERT_PY.md`).
 
-## 4. Engine OCR: benchmark di awal M4
+## 4. Engine OCR: benchmark di awal M5 (Extraction Engine)
 Acuan (ADR-11, referensi `convert.py` v4): PyMuPDF `get_textpage_ocr()` dengan folder `tessdata` yang sudah ada. Benchmark menetapkan parameter (DPI, batas render, jumlah worker) dan membandingkannya dengan Tesseract CLI sebagai fallback. Kedua kandidat diuji pada sampel dan mesin yang sama (laptop user):
 
 | Kandidat | Butuh |

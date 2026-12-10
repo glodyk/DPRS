@@ -1,12 +1,14 @@
 # DPRS — Architecture
 
-Status: v0.4 (disetujui 2026-12-09; M1 diimplementasikan dengan DuckDB). Repo: github.com/glodyk/DPRS
-Terakhir diperbarui: 2026-12-09
+Status: v0.5 (disetujui 2026-12-09; M1 diimplementasikan dengan DuckDB; keputusan pemeriksaan klaim ADR-40…49 disetujui 2026-12-10). Repo: github.com/glodyk/DPRS
+Terakhir diperbarui: 2026-12-10
 
 Dokumen ini mencatat keputusan arsitektur (ADR ringkas). Setiap perubahan arsitektur ditambahkan sebagai ADR baru dengan alasan; ADR lama tidak dihapus, hanya ditandai "digantikan oleh ADR-xx".
 
 ## 1. Konteks
-DPRS adalah aplikasi web lokal single-user untuk memproses dokumen PDF klaim BPJS Kesehatan dari rumah sakit: scan folder, ekstraksi teks (native/OCR), konversi Markdown, review, dan rekap TXT/Excel. Referensi fungsional: aplikasi "SIPEKA Klaim" (lihat `ANALISIS_AWAL.md`). Tahap pertama tidak melakukan analisis medis atau keputusan kelayakan/pembayaran klaim.
+DPRS adalah aplikasi web lokal single-user yang menjadi **workspace pemeriksaan administrasi berkas klaim** BPJS Kesehatan: pengajuan klaim per faskes dan periode, impor rekap, registrasi PDF dari folder lokal, ekstraksi teks (native/OCR), klasifikasi halaman, ekstraksi field terstruktur, pemeriksaan kelengkapan, konsistensi identitas, dan rekonsiliasi rekap, review petugas, serta laporan. Referensi fungsional: aplikasi "SIPEKA Klaim" (lihat `ANALISIS_AWAL.md` dan paparan SIPEKA KC Bima v8) dan tools ekstraksi user (`docs/references/OCR_REFERENCE_CONVERT_PY.md`).
+
+DPRS **tidak** melakukan analisis medis, penilaian koding klinis, atau keputusan kelayakan/pembayaran klaim. Hasil DPRS adalah fakta, temuan, dan konfirmasi petugas atas hasil pemeriksaan DPRS (lihat §3.2).
 
 ## 2. Gambaran sistem
 
@@ -21,7 +23,7 @@ FastAPI (127.0.0.1:8000) ── proses utama ───────────�
    └── JobManager ── ProcessPool (N worker OCR paralel) ── hasil ──▶ DatabaseWriter
                          │ processors/ (murni, tanpa DB)
                          ├─ pdf/      PyMuPDF: inspeksi, teks native, render halaman
-                         ├─ ocr/      engine OCR (dipilih via benchmark M4)
+                         ├─ ocr/      engine OCR (parameter ditetapkan via benchmark M5)
                          └─ markdown/ normalisasi + generator
 File system (DPRS_DATA_DIR): dprs.duckdb, documents/<document_id>/, backups/, snapshots/, exports/, temp/, logs/
 PDF sumber: dibaca langsung dari folder input (read-only)
@@ -41,7 +43,7 @@ PDF sumber: dibaca langsung dari folder input (read-only)
 | ADR-08 | Unit kerja = halaman; checkpoint per halaman | Recovery, PDF campuran scan/digital, review per halaman | Usulan |
 | ADR-09 | Identitas file = SHA-256 konten + path relatif | Tidak memproses ulang file yang sama; deteksi perubahan | Usulan |
 | ADR-10 | PDF sumber read-only, direferensikan dari lokasi asli | Tidak menggandakan GB data; tidak ada risiko kehilangan | Usulan (A-03) |
-| ADR-11 | Ekstraksi/OCR mengikuti referensi `convert.py` v4: native PyMuPDF lebih dulu, deteksi OCR per halaman (mode `auto/off/force`), OCR via PyMuPDF `get_textpage_ocr()` dengan folder `tessdata` yang sudah ada (diisi lewat `.env`, tanpa ubah PATH), `ind+eng`, DPI adaptif terhadap ukuran halaman (default 300, batas render 5000 px), sumber teks per halaman. OCR berjalan di proses worker dengan timeout per halaman. Tesseract CLI menjadi pembanding/fallback; parameter akhir ditetapkan lewat benchmark awal M4 (ENVIRONMENT.md §4). Detail: `docs/references/OCR_REFERENCE_CONVERT_PY.md` (branch `docs/ocr-reference`) | Tanpa Admin, tanpa PATH, memori terkendali; terbukti di skrip user | Direvisi 2026-12-10 (referensi convert.py v4). Asumsi: benchmark M4 tetap dijalankan |
+| ADR-11 | Ekstraksi/OCR mengikuti referensi `convert.py` v4: native PyMuPDF lebih dulu, deteksi OCR per halaman (mode `auto/off/force`), OCR via PyMuPDF `get_textpage_ocr()` dengan folder `tessdata` yang sudah ada (diisi lewat `.env`, tanpa ubah PATH), `ind+eng`, DPI adaptif terhadap ukuran halaman (default 300, batas render 5000 px), sumber teks per halaman. OCR berjalan di proses worker dengan timeout per halaman. Tesseract CLI menjadi pembanding/fallback; parameter akhir ditetapkan lewat benchmark awal M5 (Extraction Engine; sebelumnya disebut M4) (ENVIRONMENT.md §4). Detail: `docs/references/OCR_REFERENCE_CONVERT_PY.md` (dibawa ke `main` lewat PR dokumentasi ini) | Tanpa Admin, tanpa PATH, memori terkendali; terbukti di skrip user | Direvisi 2026-12-10 (referensi convert.py v4). Asumsi: benchmark M5 tetap dijalankan |
 | ADR-12 | Konfigurasi: default kode → `.env` → tabel `settings` (UI) | Tanpa path absolut; dapat diubah dari UI | Usulan |
 | ADR-13 | Log tanpa isi teks dokumen/identitas pasien | Privasi data medis | Usulan |
 | ADR-14 | Klasifikasi dokumen hanya berbasis aturan (folder, nama file, kata kunci); tanpa AI | Sesuai permintaan; deterministik dan dapat diaudit | Ditetapkan user |
@@ -61,14 +63,62 @@ PDF sumber: dibaca langsung dari folder input (read-only)
 | ADR-29 | Snapshot konsisten (`POST /system/snapshots`, CLI saat aplikasi mati) ke file DuckDB atau Parquet | File DB terkunci selama DPRS berjalan | Diterapkan M1 |
 | ADR-25 | `/health` tidak menampilkan path absolut data dir (hanya di log startup) | Konsisten dengan aturan "path absolut tidak keluar dari API" | Diterapkan M1 (menyimpang dari draf §7 tugas 1.6) |
 
+### 3.1 ADR pemeriksaan klaim (disetujui user 2026-12-10)
+
+Sumber: dokumen rancangan "DPRS — Rancangan Workspace Pemeriksaan Klaim" (draf diskusi 2026-12-10). Keputusan di sini mengikat spesifikasi M3–M9 dan hanya dapat diubah lewat keputusan baru yang disetujui user. Nomor ADR-30…39 dicadangkan untuk keputusan frontend M2 (ADR-30…32 ada di PR #2) agar tidak bentrok saat kedua PR digabung.
+
+| ID | Keputusan | Alasan | Status |
+|---|---|---|---|
+| ADR-40 | **Relasi PDF, dokumen, dan SEP tidak dikunci (Q-27).** Satu PDF dapat berisi satu atau beberapa SEP, dan satu SEP dapat tersebar di beberapa PDF. Pengelompokan halaman menjadi dokumen dan episode dilakukan dari hasil klasifikasi dan identifikasi, dengan verifikasi petugas bila tidak meyakinkan | Variasi bundel antar faskes; nama file bukan bukti isi | Disetujui 2026-12-10 |
+| ADR-41 | **Pengajuan susulan, koreksi, dan pengiriman ulang (Q-31)** dicatat sebagai pengajuan baru yang berelasi. Pengajuan lama tidak pernah ditimpa; riwayat dokumen, pemeriksaan, dan keputusan tetap utuh | Kebutuhan operasional; akuntabilitas | Disetujui 2026-12-10 |
+| ADR-42 | **F-01 (opsi C): identitas pengajuan.** Pengajuan memiliki ID sendiri (UUIDv7) dengan atribut faskes, periode, **satu jenis klaim (RI atau RJ)**, jenis pengajuan (`initial`, `supplement`, `correction`, `resubmission`), dan siklus status (`draft`, `open`, `in_review`, `closed`). Relasi antar-pengajuan di tabel `submission_links (from, to, kind)`; satu pengajuan boleh punya lebih dari satu induk. RI dan RJ pada periode yang sama adalah dua pengajuan terpisah. Satu pengajuan boleh berisi banyak PDF dan banyak episode SEP. Jenis berkas diturunkan dari pengajuan; dugaan jenis yang berbeda (folder, rekap) menjadi temuan, tidak dipindahkan diam-diam | Rekap, validasi, rekonsiliasi, dan laporan tidak mencampur RI dan RJ | Disetujui 2026-12-10 |
+| ADR-43 | **F-02 (opsi D): lima unit penyimpanan.** (1) file PDF (`documents`, SHA-256); (2) halaman (`pages`); (3) segmen dokumen (`document_segments`: rentang halaman berurutan dalam satu file yang membentuk satu dokumen logis dengan satu jenis); (4) episode pelayanan (`episodes`, No. SEP, lintas pengajuan); (5) berkas klaim (`claims`: satu episode dalam satu pengajuan). Segmen ditugaskan ke berkas lewat `segment_assignments` dengan asal (`file_name`, `content_identifier`, `inherited`, `manual`), keyakinan, dan status (`proposed`, `confirmed`, `unassigned`). Setiap halaman termasuk tepat satu segmen; setiap segmen punya paling banyak satu penugasan aktif; **riwayat penugasan tidak ditimpa** (perubahan = baris baru, baris lama dinonaktifkan). Kelengkapan dihitung per berkas dari segmen yang ditugaskan. Di M3, satu file = satu segmen dugaan, bukan klasifikasi final | Mendukung ketiga kasus ADR-40; segmen adalah satuan alami untuk checklist dan koreksi petugas | Disetujui 2026-12-10 |
+| ADR-44 | **F-03 (opsi C): fakta, temuan, keputusan.** Fakta (halaman, klasifikasi, field) dan temuan (kelengkapan, identitas, rekonsiliasi, kualitas ekstraksi) ditulis mesin dan berversi per `run_id` (`is_current`); keputusan petugas (`review_decisions`) append-only dengan `supersedes`. Status akhir berkas **hanya** diturunkan dari keputusan; tanpa keputusan = "Belum dikonfirmasi". **Konfirmasi massal** diperbolehkan hanya untuk berkas bersih: (1) semua pemeriksaan wajib selesai, (2) tidak ada temuan terbuka yang perlu verifikasi manual, (3) identitas dan kelengkapan memenuhi kriteria, (4) tidak ada konflik atau ketidakpastian klasifikasi, (5) petugas melihat daftar berkas sebelum eksekusi. Kriteria bersih dihitung fungsi yang diuji; berkas yang berubah status antara pratinjau dan eksekusi ditolak; satu keputusan + satu audit event per berkas, dikelompokkan `bulk_action_id` | Aturan dapat diganti tanpa OCR ulang; hasil mesin tidak pernah menjadi keputusan | Disetujui 2026-12-10 |
+| ADR-45 | **F-04 (opsi B): audit trail.** `audit_events` append-only mencatat peristiwa petugas dan sistem (pengajuan dibuat/ditutup, registrasi folder, impor rekap, run, perubahan versi aturan, keputusan, pemecahan/penggabungan segmen, konfirmasi massal, snapshot/backup, penghapusan retensi): waktu, aktor (profil petugas atau komponen + versi), aksi, jenis dan ID entitas, pengajuan, kode status sebelum/sesudah, ID keputusan/run, `bulk_action_id`. **Tanpa** nilai identitas pasien atau isi dokumen (No. SEP, No. RM, No. Kartu, NIK, nama, tanggal lahir, nama file, teks halaman). Perubahan nilai field dicatat sebagai kunci field + **HMAC-SHA256** nilai sebelum/sesudah dengan kunci per instalasi yang disimpan terpisah dari database dan di luar snapshot, beserta **ID versi kunci** | Tidak ada salinan identitas kedua; HMAC mencegah tebakan nilai pendek (mis. No. RM) dari hash | Disetujui 2026-12-10 |
+| ADR-46 | **F-05 (opsi B): profil petugas lokal.** Tanpa autentikasi. Keputusan dan audit petugas dikaitkan ke `reviewer_profiles` (ID, nama tampilan, aktif). Profil wajib dipilih sebelum membuat keputusan; profil aktif tampil di header; pergantian profil diaudit; isian awal nama pengguna Windows (dapat diubah); profil yang sudah dipakai hanya dapat dinonaktifkan; keputusan menyimpan ID profil dan nama saat itu. Profil adalah **atribusi aktivitas, bukan autentikasi identitas**. Integrasi DESKON memetakan profil lewat API tanpa kredensial di DPRS | Single-user; jejak tetap bermakna bila laptop dipakai bergantian | Disetujui 2026-12-10 |
+| ADR-47 | Aturan **klinis dan koding** (mis. tipe DM vs kode E10/E11, tanda vital saat pulang, rekonsiliasi obat dalam `berkas_klaim.check()`) **tidak** diimplementasikan di DPRS sampai batas tanggung jawab DPRS–DESKON disepakati (Q-25). DPRS menyediakan fakta (field, kandidat kode ICD berstatus `candidate`) lewat API | Di luar pemeriksaan administrasi; hindari duplikasi DESKON | Disetujui 2026-12-10 (prinsip 4) |
+| ADR-48 | **Rekonsiliasi hanya pasangan yang setara secara definisi.** Tarif INA-CBG hanya dibandingkan dengan tarif INA-CBG; tarif RS dengan total billing (definisi dikonfirmasi saat M10). Tarif INA-CBG **tidak** dibandingkan dengan total billing. Setiap hasil menyimpan nilai sumber + rujukan, nilai pembanding + rujukan, selisih, aturan + versi, toleransi, dan status verifikasi | Perbandingan tidak setara menghasilkan temuan palsu | Disetujui 2026-12-10 (prinsip 5) |
+| ADR-49 | **Aturan sebagai data berversi** (klasifikasi, kamus alias field, checklist, identitas, rekonsiliasi) per profil faskes, deterministik tanpa ML (melanjutkan ADR-14); setiap temuan mencatat versi aturan. Format penyimpanan ditetapkan sebelum M6 | Mendukung banyak format faskes; siklus PDCA tanpa mengubah hasil lama diam-diam | Arah disetujui 2026-12-10; detail di M6 |
+
+ADR-13 (log tanpa isi dokumen/identitas) dipertegas oleh ADR-45 dan invarian 5: larangan berlaku untuk log, audit, pesan error API, nama file keluaran, dan teks yang dapat disalin.
+
+### 3.2 Invarian lintas milestone (berlaku M3 dan seterusnya)
+1. **Tiga lapisan tidak saling menimpa.** Mesin hanya menulis fakta dan temuan; hanya petugas yang menulis keputusan.
+2. **Konfirmasi bukan persetujuan klaim.** Status akhir berbunyi "Hasil pemeriksaan dikonfirmasi". Tidak ada label, status, kolom laporan, atau field API yang bermakna disetujui, layak bayar, atau keputusan pembayaran. Keputusan substantif tetap pada proses dan kewenangan verifikasi klaim.
+3. **Riwayat tidak dihapus.** Pengajuan tertutup, keputusan, penugasan segmen, dan audit event tidak diubah; perbaikan selalu berupa baris baru yang merujuk baris lama.
+4. **Semua temuan dapat ditelusuri** ke halaman, segmen, field, atau baris rekap sumbernya, beserta versi aturan dan `run_id`.
+5. **Tidak ada identitas pasien di luar tabel fakta dan keputusan** (log, audit, pesan error, nama file keluaran, teks yang dapat disalin).
+6. **Dugaan tidak menjadi fakta.** Nilai dari nama file atau folder selalu membawa `origin` dan keyakinan rendah sampai dikonfirmasi isi atau petugas. Di M3, satu file = satu segmen dugaan.
+7. **Data tetap lokal; integrasi DESKON hanya lewat API.** Aturan klinis dan koding tidak dibuat sampai batas DPRS–DESKON disepakati (ADR-47).
+
+### 3.3 Lapisan data dan modul
+```
+Masukan   : claim_submissions ─ submission_links      recap_imports/recap_rows (M4)
+            sources ─ documents ─ document_locations   episodes ─ claims
+Fakta     : pages (M5) ─ page_classifications (M6) ─ document_segments ─ segment_assignments
+            extracted_fields (M7)
+Temuan    : findings · identity_checks · reconciliation_results (M8, billing M10)
+Keputusan : reviewer_profiles ─ review_decisions ─ audit_events   (fondasi M3)
+Keluaran  : laporan (M9) · administrasi BAST/BAKB (M11) · API v1 untuk DESKON
+```
+| Modul | Menulis | Tidak boleh |
+|---|---|---|
+| Document Input (M3) | pengajuan, dokumen, lokasi, episode/berkas dugaan, segmen dugaan | membaca isi PDF selain jumlah halaman; menyalin/menghapus PDF |
+| Recap (M4) | impor rekap, cakupan SEP | mengubah status kelengkapan |
+| Extraction Engine (M5) | teks per halaman, metode, sinyal, status baca | mengenal jenis dokumen atau aturan klaim |
+| Page Classification (M6) | klasifikasi per halaman, segmen, penugasan usulan | menyimpulkan lengkap/kurang |
+| Structured Extraction (M7) | field + halaman sumber, Markdown, JSON | menyimpulkan benar/salah |
+| Validation (M8) | temuan berversi | mengubah fakta atau keputusan |
+| Review & Reporting (M9) | keputusan petugas, laporan | menimpa fakta atau temuan |
+
 ## 4. Alur pemrosesan
-1. **Scan**: user memberi path folder input → backend menelusuri rekursif → setiap PDF dicatat (path relatif, ukuran, mtime, hash dihitung saat antre) → metadata RS dan jenis layanan dari nama folder (dengan tabel alias) → nomor SEP dari nama file bila cocok pola.
+1. **Pengajuan & scan** (M3): user membuat atau memilih pengajuan (faskes, periode, satu jenis klaim) → memberi path folder input → backend menelusuri rekursif → setiap PDF dicatat (path relatif, ukuran, mtime, SHA-256) → dugaan faskes/jenis dari nama folder dan nomor SEP dari nama file disimpan dengan `origin` (ADR-42, ADR-43, invarian 6); satu file = satu segmen dugaan.
 2. **Job**: user memilih dokumen → `jobs` + `job_items` dibuat (`queued`).
 3. **Worker** (per dokumen, halaman demi halaman): buka PDF → per halaman cek text layer (jumlah karakter bermakna, rasio sampah, cakupan gambar) → native atau render grayscale + Tesseract → kirim hasil halaman ke proses utama.
 4. **Proses utama** menyimpan hasil halaman (checkpoint) → setelah semua halaman: normalisasi → Markdown → validasi (jumlah halaman cocok, tidak kosong) → tulis atomik → status dokumen.
 5. **Recovery**: lihat §4.1.
 
-### 4.1 Checkpoint & recovery (rancangan untuk M4, fondasinya di M1)
+### 4.1 Checkpoint & recovery (rancangan untuk M5 Extraction Engine, fondasinya di M1)
 Tujuan: batch yang terputus (crash, laptop mati, aplikasi ditutup) **dilanjutkan tanpa mengulang dokumen dan halaman yang sudah selesai**.
 
 **Sumber kebenaran berlapis**
@@ -93,7 +143,7 @@ Tujuan: batch yang terputus (crash, laptop mati, aplikasi ditutup) **dilanjutkan
 - Worker crash (segfault engine) → pool membuat worker baru; dokumen yang sedang diproses kembali ke antrean dengan `attempts+1`.
 - Penulisan DB gagal → task writer gagal sendiri, tidak membatalkan task lain (diuji di M1).
 
-**Kriteria penerimaan M4 (diusulkan):** kill paksa proses di tengah batch → restart → batch lanjut, halaman yang sudah selesai tidak diproses ulang (diverifikasi dengan hitungan pemrosesan per halaman), dan hasil akhir identik dengan batch yang tidak terputus.
+**Kriteria penerimaan M5 (diusulkan):** kill paksa proses di tengah batch → restart → batch lanjut, halaman yang sudah selesai tidak diproses ulang (diverifikasi dengan hitungan pemrosesan per halaman), dan hasil akhir identik dengan batch yang tidak terputus.
 
 ## 5. Storage lokal
 ```
@@ -106,6 +156,7 @@ DPRS_DATA_DIR/                      (default ./data, di luar git)
 │   ├── meta.json                   metadata (DOCUMENT_STANDARD §2)
 │   └── pages/0001.txt …            checkpoint per halaman
 ├── exports/                        TXT / XLSX / CSV
+├── keys/                           kunci HMAC audit per instalasi (berversi, di luar snapshot; M3)
 ├── temp/                           dibersihkan saat startup
 └── logs/
 ```
@@ -119,11 +170,15 @@ DPRS_DATA_DIR/                      (default ./data, di luar git)
 - Tanpa API eksternal; `NEXT_TELEMETRY_DISABLED=1`.
 - `data/` di luar version control; fixture test sintetis.
 - File PDF disajikan hanya dari folder input yang terdaftar (cegah path traversal).
+- Pengenal pasien (No. SEP, No. RM, No. Kartu, NIK, nama, tanggal lahir) dan nama file tidak pernah masuk log, `audit_events`, pesan error API, atau nama file keluaran (ADR-45, invarian 5).
+- Kunci HMAC audit: dibuat sekali per instalasi di `DPRS_DATA_DIR/keys/` (di luar database dan di luar snapshot), dengan ID versi; ikut backup manual secara terpisah (detail di M3).
+- Profil petugas = atribusi, bukan autentikasi (ADR-46). DPRS tetap bind `127.0.0.1`; pembukaan ke jaringan hanya di fase integrasi dengan token (INTEGRATION.md).
 
 ## 7. Riwayat perubahan
 | Tanggal | Perubahan | Alasan |
 |---|---|---|
 | 2026-12-09 | Draf awal | Inisiasi proyek |
+| 2026-12-10 | §1 diperbarui (workspace pemeriksaan klaim); §3.1 ADR-40…49 (Q-27, Q-31, F-01…F-05, batas klinis/koding, rekonsiliasi setara, aturan berversi); §3.2 tujuh invarian; §3.3 lapisan data; penomoran milestone mengikuti roadmap sementara (Extraction Engine = M5) | Keputusan user 2026-12-10 setelah gap analysis SIPEKA dan evaluasi tools ekstraksi |
 | 2026-12-09 | ADR-04/05 direvisi: DuckDB menggantikan SQLite; ADR-27…29 | Keputusan user setelah evaluasi DuckDB |
 | 2026-12-10 | ADR-11 direvisi: referensi OCR utama `convert.py` v4 (PyMuPDF `get_textpage_ocr`, tessdata via `.env`, DPI adaptif) | Koreksi referensi oleh user |
 | 2026-12-09 | ADR-11 direvisi (engine via benchmark), ADR-26 (lingkungan tanpa Admin) | Keputusan user |

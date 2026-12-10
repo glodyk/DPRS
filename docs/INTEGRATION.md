@@ -7,11 +7,13 @@ Status: DRAF v0.1
 2. DESKON hanya berinteraksi lewat **API v1 DPRS** dan standar `dprs.document/1`. Tidak ada akses langsung ke database DuckDB atau folder data DPRS, begitu pula sebaliknya.
 3. DPRS **tidak mengenal** konsep internal DESKON. Satu-satunya pengikat adalah `document_id` (dan opsional `external_ref` dari DESKON, lihat Fase 2).
 4. Repo DESKON tidak diubah sampai integrasi benar-benar dimulai.
+5. **Batas fungsi (ADR-47, 2026-12-10):** DPRS menangani pemeriksaan administrasi berkas (fakta ekstraksi, klasifikasi, kelengkapan, konsistensi identitas, rekonsiliasi rekap yang setara, konfirmasi petugas atas hasil DPRS). Aturan klinis dan koding tidak dibuat di DPRS sampai Q-25 terjawab; DPRS cukup menyediakan fakta (field, kandidat kode berstatus `candidate`) lewat API.
+6. Yang dapat dibaca DESKON lewat API: fakta, temuan, dan keputusan petugas, masing-masing terpisah (ADR-44). Konfirmasi petugas di DPRS **bukan** keputusan kelayakan atau pembayaran klaim (invarian 2).
 
 ## Fase
 | Fase | Isi | Yang perlu disiapkan di DPRS |
 |---|---|---|
-| **0 — Sekarang** | DPRS standalone, `127.0.0.1` | API berversi, `document_id` stabil, standar metadata & Markdown, `system/info`. (Sudah masuk M1–M5, tanpa biaya tambahan berarti.) |
+| **0 — Sekarang** | DPRS standalone, `127.0.0.1` | API berversi, `document_id` stabil, standar metadata & Markdown, `system/info`. (Sudah masuk M1–M7, tanpa biaya tambahan berarti.) |
 | **1 — Baca** | DESKON membaca hasil: daftar dokumen, metadata, Markdown, PDF via `document_id`. DESKON menyimpan `document_id` + snapshot metadata yang dibutuhkan. | Token API opsional (`DPRS_API_TOKEN`), opsi bind ke alamat lain bila DESKON beda mesin. |
 | **2 — Perintah** | DESKON membuat job (`POST /jobs`) untuk folder/berkas tertentu, menyertakan `external_ref` (ID milik DESKON) yang disimpan apa adanya oleh DPRS. | Field `external_ref` di dokumen/job; idempotency key pada `POST /jobs`. |
 | **3 — Notifikasi** (opsional) | DPRS memanggil webhook DESKON saat job/dokumen selesai. Alternatif lebih sederhana: DESKON polling `GET /documents?updated_since=`. | Mulai dari polling; webhook hanya jika perlu. |
@@ -34,4 +36,4 @@ Implikasi kompatibilitas:
 - DPRS harus dapat berjalan di Windows maupun Linux/WSL2.
 
 ## Pertanyaan terbuka
-- **[Q-25]** Data apa dari DPRS yang nanti dibutuhkan DESKON (hanya status kelengkapan, metadata, atau teks penuh)?
+- **[Q-25]** Data apa dari DPRS yang nanti dibutuhkan DESKON (fakta, temuan, keputusan petugas, teks penuh)? Fungsi apa yang sudah dimiliki DESKON (verifikasi klinis/koding, BAST/BAKB)? Jawaban ini menentukan apakah M11 cukup menyediakan data lewat API dan apakah ADR-47 tetap berlaku.

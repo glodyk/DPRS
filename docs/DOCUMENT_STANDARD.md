@@ -1,6 +1,6 @@
 # DPRS — Document Standard (ID, Metadata, Markdown)
 
-Status: DRAF v0.1 · Versi standar: `dprs.document/1`
+Status: DRAF v0.2 (revisi 2026-12-10 mengikuti ADR-40…46, sebelum ada implementasi atau konsumen; karena itu versi standar tetap) · Versi standar: `dprs.document/1`, `dprs.extraction/1` (rancangan M7)
 Dokumen ini adalah **kontrak data** antara DPRS dan sistem lain (termasuk DESKON). Perubahan yang tidak kompatibel harus menaikkan versi mayor (`dprs.document/2`).
 
 ## 1. Identitas
@@ -16,7 +16,7 @@ Dokumen ini adalah **kontrak data** antara DPRS dan sistem lain (termasuk DESKON
 |---|---|
 | File sama (SHA-256 sama) dipindah/diganti nama | `document_id` **tetap**; lokasi diperbarui |
 | File sama ada di dua folder | Satu `document_id`, dua lokasi tercatat |
-| File di path yang sama, isinya berubah | `document_id` **baru** (bukti berbeda); keduanya terhubung lewat `sep_number` dan `supersedes` |
+| File di path yang sama, isinya berubah | `document_id` **baru** (bukti berbeda); keduanya terhubung lewat `supersedes`; keterkaitan dengan episode lewat penugasan segmen (ADR-43) |
 | Diproses ulang (DPI/OCR beda) | `document_id` tetap; `extraction.revision` naik |
 
 Alasan: dalam konteks klaim, PDF yang direvisi RS adalah berkas bukti yang berbeda dan harus bisa diaudit terpisah.
@@ -30,7 +30,7 @@ Ketentuan yang ditegaskan user:
 - **Tidak ada pemrosesan berulang tanpa kebutuhan:** dokumen dengan SHA-256 yang sudah berstatus `done` pada pengaturan ekstraksi yang sama dilewati saat membuat job. Proses ulang hanya terjadi bila diminta eksplisit (`force`) atau pengaturan ekstraksi berubah (`revision` naik).
 
 ### 1.3 Aturan konsistensi identitas & lokasi (catatan reviewer M1)
-Aturan ini mengikat implementasi M3 (scan) dan M4 (pemrosesan), dan akan diuji di sana.
+Aturan ini mengikat implementasi M3 (scan) dan M5 (ekstraksi), dan akan diuji di sana.
 
 **a. UUIDv7 dan SHA-256 selalu konsisten**
 - Tabel `documents` memiliki `UNIQUE(sha256)` dan `UNIQUE(document_id)`. Satu SHA-256 tidak mungkin memiliki dua `document_id`, dijamin oleh database dan bukan hanya oleh kode.
@@ -53,10 +53,14 @@ Aturan ini mengikat implementasi M3 (scan) dan M4 (pemrosesan), dan akan diuji d
 - DPRS tidak pernah menghapus PDF sumber maupun hasil secara otomatis (lihat kebijakan retensi di Settings, nanti).
 
 ### 1.4 ID lain
-`job_id`, `source_id`, `report_id`: juga UUIDv7. Kunci primer internal database boleh integer, tetapi **hanya UUID yang keluar dari API**.
+`job_id`, `source_id`, `report_id`, `submission_id`, `episode_id`, `claim_id`, `segment_id`, `assignment_id`, `decision_id`, `event_id`, `profile_id`, `run_id`, `bulk_action_id`: juga UUIDv7. Tidak ada ID yang diturunkan dari nomor SEP, No. RM, nama file, atau hash. Kunci primer internal database boleh integer, tetapi **hanya UUID yang keluar dari API**.
 
 ## 2. Metadata dokumen
 Nama field `snake_case`, bahasa Inggris; nilai enum berupa kode stabil (label Bahasa Indonesia hanya di UI). Struktur yang sama dipakai di respons API dan frontmatter Markdown.
+
+`dprs.document/1` menggambarkan **satu file PDF** (unit 1 ADR-43). Nomor SEP, faskes, dan jenis layanan **bukan** atribut file: file bisa berisi beberapa SEP dan satu SEP bisa tersebar di beberapa file (ADR-40), sedangkan jenis klaim melekat pada pengajuan (ADR-42). Nilai yang berasal dari nama file atau folder hanya muncul di blok `hints` sebagai dugaan beserta `origin` (invarian 6). Keterkaitan file dengan berkas klaim dinyatakan lewat `segments`.
+
+Contoh berikut memakai nilai fiktif.
 
 ```json
 {
@@ -68,30 +72,37 @@ Nama field `snake_case`, bahasa Inggris; nilai enum berupa kode stabil (label Ba
     "page_count": 6,
     "file_name": "0001R0011025V000123.pdf"
   },
-  "source": {
-    "source_id": "01938a70-…",
-    "relative_path": "RSUD_KEDIRI/RAWAT_JALAN/0001R0011025V000123.pdf"
+  "locations": [
+    { "source_id": "01938a70-…", "submission_id": "01938a6f-…", "relative_path": "RSUD_CONTOH/RAWAT_JALAN/0001R0011025V000123.pdf", "is_present": true }
+  ],
+  "hints": {
+    "sep_number": { "value": "0001R0011025V000123", "origin": "file_name" },
+    "facility_code": { "value": "RSUD_CONTOH", "origin": "folder_name" },
+    "service_type": { "value": "RJ", "origin": "folder_name" }
   },
-  "classification": {
-    "hospital_code": "RSUD_KEDIRI",
-    "hospital_name": "RSUD Kediri",
-    "service_type": "RJ",
-    "sep_number": "0001R0011025V000123",
-    "metadata_origin": "folder_name"
-  },
+  "segments": [
+    {
+      "segment_id": "01938a80-…",
+      "page_from": 1,
+      "page_to": 6,
+      "doc_type": null,
+      "origin": "m3_whole_file",
+      "assignment": { "claim_id": "01938a81-…", "status": "proposed", "origin": "file_name", "confidence": 0.3 }
+    }
+  ],
   "processing": {
-    "status": "done",
+    "read_status": "ok",
     "revision": 1,
     "pages_native": 4,
     "pages_ocr": 2,
     "pages_failed": 0,
     "ocr_engine": "tesseract 5.x",
     "ocr_lang": "ind+eng",
-    "dpi": 300,
     "processed_at": "2026-12-09T10:00:00+07:00",
+    "run_id": "01938a90-…",
     "dprs_version": "0.1.0"
   },
-  "flags": { "suspicious_small_file": true },
+  "flags": { "small_file": true },
   "created_at": "2026-12-09T09:58:12+07:00",
   "updated_at": "2026-12-09T10:00:00+07:00"
 }
@@ -100,17 +111,32 @@ Nama field `snake_case`, bahasa Inggris; nilai enum berupa kode stabil (label Ba
 ### Enum
 | Field | Nilai |
 |---|---|
-| `service_type` | `RJ` (rawat jalan), `RI` (rawat inap), `UNKNOWN` |
-| `processing.status` | `discovered`, `queued`, `processing`, `done`, `partial` (sebagian halaman gagal), `failed` |
+| `claim_type` (pengajuan) | `RI` (rawat inap), `RJ` (rawat jalan); satu jenis per pengajuan (ADR-42) |
+| `submission.kind` | `initial`, `supplement`, `correction`, `resubmission` |
+| `submission.status` | `draft`, `open`, `in_review`, `closed` |
+| `submission_link.kind` | `supplements`, `corrects`, `resubmits` |
+| `hints.*.origin`, `sep_origin` | `file_name`, `folder_name`, `content`, `recap`, `manual` |
+| `segment.origin` | `m3_whole_file`, `classifier`, `manual` |
+| `assignment.status` | `proposed`, `confirmed`, `unassigned` |
+| `assignment.origin` | `file_name`, `content_identifier`, `inherited`, `manual` |
+| `processing.read_status` | `pending`, `ok`, `partial` (sebagian halaman gagal), `failed` |
 | `page.method` | `native`, `ocr`, `none` |
-| `metadata_origin` | `folder_name`, `file_name`, `manual` |
+| `field.value_status` | `ok`, `unreadable`, `candidate` (mis. kode ICD hasil pola, **tidak** tervalidasi terhadap master ICD) |
+| `identity_check.outcome` | `match`, `mismatch`, `not_present`, `unreadable`, `needs_review` |
+| `reconciliation.outcome` | `match`, `mismatch`, `not_available`, `not_in_recap`, `missing_file` |
+| `completeness` | `not_assessed`, `complete`, `incomplete` |
+| `claim.final_status` | `unreviewed` ("Belum dikonfirmasi"), `result_confirmed` ("Hasil pemeriksaan dikonfirmasi"), `returned` |
+| `decision.action` | `confirm`, `override`, `mark_na`, `assign`, `split`, `merge` |
+
+Tidak ada enum yang bermakna disetujui, layak bayar, atau keputusan pembayaran (invarian 2, ARCHITECTURE §3.2).
 
 Aturan: waktu ISO 8601 dengan offset zona waktu; field tidak diketahui bernilai `null` (bukan string kosong); path absolut **tidak pernah** keluar dari API (hanya `relative_path` terhadap `source`).
 
 ## 3. Format Markdown
-- Satu file per dokumen, UTF-8, baris LF.
-- Frontmatter YAML berisi subset metadata di atas (`schema`, `document_id`, `file`, `classification`, `processing`).
-- Setiap halaman diawali heading `## PAGE n` dan komentar HTML berisi metadata halaman, sehingga dapat diurai mesin.
+- Satu file per dokumen (file PDF), UTF-8, baris LF, disimpan di `data/documents/<document_id>/document.md`. Markdown **dibuat ulang dari tabel** (bukan sumber kebenaran), sehingga identik bila dibuat ulang dari data yang sama.
+- Frontmatter YAML berisi subset metadata §2 (`schema`, `document_id`, `file.sha256`, `file.page_count`, `processing`). `file_name`, dugaan (`hints`), dan identitas pasien **tidak** ditulis di frontmatter. Isi halaman tentu memuat identitas sebagaimana tertulis di PDF; berkas ini disimpan lokal di `data/` dan hanya keluar lewat API lokal.
+- Setiap halaman diawali heading `## PAGE n` dan komentar HTML berisi metadata halaman (`method`, `reason`, `dpi`, `chars`), sehingga sumber teks per halaman (native atau OCR) selalu terlihat. Mulai M6, komentar segmen menandai awal segmen dan jenis dokumennya.
+- Teks halaman ditulis apa adanya. Bila tata letak kolom perlu dijaga (hasil `words_to_lines`), teks halaman ditempatkan dalam blok kode `text`; keputusan final di M7.
 
 ```markdown
 ---
@@ -118,26 +144,60 @@ schema: dprs.document/1
 document_id: 01938a7e-5c1f-7b2a-9d4e-3f6a1b2c3d4e
 sha256: 9f2c…
 page_count: 3
-hospital_code: RSUD_KEDIRI
-service_type: RJ
-sep_number: 0001R0011025V000123
+read_status: partial
 revision: 1
+run_id: 01938a90-…
 processed_at: 2026-12-09T10:00:00+07:00
 dprs_version: 0.1.0
 ---
 
 # DOCUMENT EXTRACTION
 
+<!-- dprs:segment id=01938a80-… pages=1-2 doc_type=sep confidence=0.95 -->
 ## PAGE 1
-<!-- dprs:page n=1 method=native chars=1532 -->
+<!-- dprs:page n=1 method=native reason=text_layer_ok chars=1532 -->
 …teks asli…
 
 ## PAGE 2
-<!-- dprs:page n=2 method=ocr confidence=87.4 dpi=300 -->
+<!-- dprs:page n=2 method=ocr reason=image_dominant dpi=300 confidence=87.4 -->
 …teks OCR…
 
+<!-- dprs:segment id=01938a82-… pages=3-3 doc_type=unknown confidence=0.0 -->
 ## PAGE 3
 <!-- dprs:page n=3 method=none status=failed reason=timeout -->
 > [TEKS TIDAK DAPAT DIEKSTRAK]
 ```
 Larangan: tidak menambahkan ringkasan, interpretasi, atau teks yang tidak ada di PDF.
+
+## 4. Keluaran terstruktur `dprs.extraction/1` (rancangan M7)
+JSON per dokumen di `data/documents/<document_id>/extraction.json`, dibuat ulang dari tabel fakta. Berisi **fakta saja**, tanpa temuan dan tanpa keputusan.
+
+```json
+{
+  "schema": "dprs.extraction/1",
+  "document_id": "01938a7e-…",
+  "run_ids": { "extraction": "…", "classification": "…", "fields": "…" },
+  "pages": [
+    { "page_no": 1, "method": "native", "reason": "text_layer_ok", "doc_type": "sep", "confidence": 0.95, "evidence": ["title:SURAT ELEGIBILITAS PESERTA"] },
+    { "page_no": 2, "method": "ocr", "reason": "image_dominant", "doc_type": "sep", "confidence": 0.6, "evidence": ["inherited_from:1"] }
+  ],
+  "segments": [ { "segment_id": "…", "page_from": 1, "page_to": 2, "doc_type": "sep" } ],
+  "fields": [
+    { "field_id": "…", "page_no": 1, "segment_id": "…", "field_key": "sep_number", "raw_value": "…", "normalized_value": "…", "value_status": "ok", "method": "native", "confidence": 1.0 },
+    { "field_id": "…", "page_no": 4, "segment_id": "…", "field_key": "icd10_candidate", "raw_value": "…", "value_status": "candidate", "method": "ocr", "confidence": 0.7 }
+  ],
+  "extraction_warnings": [
+    { "page_no": 2, "code": "ocr_used", "message_key": "verify_numbers_against_source" }
+  ]
+}
+```
+Aturan:
+- Setiap field membawa halaman dan segmen sumbernya; semua kemunculan identitas disimpan (bukan hanya yang pertama).
+- Kode ICD hasil pola selalu `candidate` dan tidak pernah diberi status tervalidasi (ADR-47).
+- `extraction_warnings` hanya peringatan kualitas ekstraksi (OCR dipakai, nilai tidak lolos format, halaman tanpa teks). Aturan kelengkapan, identitas, dan rekonsiliasi adalah temuan M8 dan **tidak** masuk berkas ini.
+
+## 5. Redaksi status dan privasi keluaran
+- Status akhir berkas memakai redaksi "Belum dikonfirmasi" atau "Hasil pemeriksaan dikonfirmasi". Laporan dan API tidak memakai istilah disetujui, layak bayar, atau keputusan pembayaran (invarian 2).
+- Laporan memisahkan kolom **temuan sistem** dan kolom **keputusan petugas**; setiap temuan membawa rujukan halaman atau baris rekap (invarian 4).
+- Nama file keluaran (Markdown, JSON, ekspor) memakai `document_id`, `submission_id`, atau `report_id`, tidak pernah No. SEP, No. RM, atau nama pasien (invarian 5).
+
