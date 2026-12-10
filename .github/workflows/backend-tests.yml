@@ -69,36 +69,47 @@ jobs:
         run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
       - name: W5b lock-tests.ps1
         run: powershell -ExecutionPolicy Bypass -File scripts\lock-tests.ps1
-      - name: stop.ps1 leaves non-DPRS programs alone and stops DPRS
+      - name: stop.ps1 regression tests (foreign processes, launcher child, backend, frontend)
+        run: powershell -ExecutionPolicy Bypass -File scripts\tests\stop.tests.ps1
+      - name: Database accessible after stop (W10/W11)
         run: |
-          function Wait-Port([int]$Port, [bool]$Listening) {
-            for ($i = 0; $i -lt 120; $i++) {
-              $c = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-              if ([bool]$c -eq $Listening) { return }
-              Start-Sleep -Milliseconds 500
-            }
-            throw "port $Port listening=$(-not $Listening) after 60 s"
-          }
-          # 1. A foreign program on 8000 must survive.
-          $foreign = Start-Process python -ArgumentList '-m','http.server','8000','--bind','127.0.0.1' -PassThru
-          Wait-Port 8000 $true
-          powershell -ExecutionPolicy Bypass -File scripts\stop.ps1 -Ports 8000
-          if ($LASTEXITCODE -ne 3) { throw "expected exit 3 for foreign process, got $LASTEXITCODE" }
-          if ((Get-Process -Id $foreign.Id -ErrorAction SilentlyContinue) -eq $null) { throw "foreign process was killed" }
-          Write-Host "PASS foreign program on 8000 not killed"
-          Stop-Process -Id $foreign.Id -Force; Wait-Port 8000 $false
-          # 2. DPRS backend and frontend are stopped.
-          Start-Process uv -ArgumentList 'run','python','-m','app' -WorkingDirectory backend | Out-Null
-          $next = Join-Path (Resolve-Path frontend) 'node_modules\next\dist\bin\next'
-          Start-Process node -ArgumentList "`"$next`"",'dev','--hostname','127.0.0.1','--port','3000' -WorkingDirectory frontend | Out-Null
-          Wait-Port 8000 $true; Wait-Port 3000 $true
-          powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
-          if ($LASTEXITCODE -ne 0) { throw "stop.ps1 exit $LASTEXITCODE" }
-          Wait-Port 8000 $false; Wait-Port 3000 $false
-          Start-Sleep -Seconds 3
-          if (Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue) { throw "frontend restarted" }
-          Write-Host "PASS DPRS backend and frontend stopped"
-          # 3. Restart after stop: the database opens again (W10/W11).
           Push-Location backend; uv run python -m app.cli info; $code = $LASTEXITCODE; Pop-Location
           if ($code -ne 0) { throw "app.cli info after stop: exit $code" }
-          Write-Host "PASS database accessible after stop"
+
+  # Same layout as the user's laptop: the venv is built on a uv-MANAGED Python
+  # (%APPDATA%\uv\python\...), so .venv\Scripts\python.exe is a launcher whose child
+  # interpreter (the process that listens on 8000) lives outside the repository.
+  windows-uv-managed-python:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    env:
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install uv and a uv-managed Python 3.13
+        run: |
+          python -m pip install uv
+          uv python install 3.13
+          Push-Location backend; uv sync --frozen; Pop-Location
+          Get-Content backend\.venv\pyvenv.cfg
+          $home_line = (Select-String -Path backend\.venv\pyvenv.cfg -Pattern '^home').Line
+          if ($home_line -notmatch 'uv\\python') { throw "venv is not on a uv-managed Python: $home_line" }
+      - name: Reproduce the W12 bug with the previous stop.ps1 (must FAIL)
+        run: |
+          git show 5d478c9:scripts/stop.ps1 | Set-Content -Encoding ASCII scripts\stop-previous.ps1
+          powershell -ExecutionPolicy Bypass -File scripts\tests\stop.tests.ps1 -SkipFrontend -StopScript scripts\stop-previous.ps1
+          $r = Get-Content "$env:TEMP\dprs-stop-tests.json" -Raw | ConvertFrom-Json
+          if ($r.'5' -notlike 'FAIL*') { throw "previous stop.ps1: case 5 (real backend) did not fail: bug not reproduced" }
+          Write-Host "Reproduced: previous stop.ps1 fails on uv-managed Python (expected)"
+          Remove-Item scripts\stop-previous.ps1
+      - name: stop.ps1 regression tests on uv-managed Python
+        run: powershell -ExecutionPolicy Bypass -File scripts\tests\stop.tests.ps1 -SkipFrontend
+      - name: W5b lock-tests.ps1 on uv-managed Python
+        run: powershell -ExecutionPolicy Bypass -File scripts\lock-tests.ps1 -Rounds 2
