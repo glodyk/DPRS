@@ -1,6 +1,6 @@
 # DPRS — Strategi Integrasi dengan DESKON
 
-Status: DRAF v0.2 (2026-12-10, setelah review PR #3)
+Status: DRAF v0.3 (2026-12-11, setelah keputusan Tahap 1 M3)
 
 ## Prinsip
 1. DPRS adalah **layanan pemrosesan dokumen mandiri**: repo, database, dan storage sendiri.
@@ -24,7 +24,7 @@ Fondasi M3 menyiapkan model data dan kontrak minimal; data berikut baru **tersed
 | Milestone | Data yang tersedia lewat API | Belum tersedia |
 |---|---|---|
 | M1 | `health`, `system/info` (`instance_id`), snapshot | Data klaim apa pun |
-| M3 | Metadata pengajuan klaim dan relasinya, dokumen (konten, jumlah halaman, lokasi), episode dan berkas klaim dugaan, segmen dugaan (satu per file), penugasan dan riwayatnya, keputusan M3, audit, PDF sumber | Teks halaman, klasifikasi, field, Markdown, temuan |
+| M3 | Metadata pengajuan klaim dan relasinya, riwayat scan, dokumen (konten, jumlah halaman, lokasi beserta riwayat per path), episode dan berkas klaim dugaan, segmen dugaan (satu per file), penugasan per pengajuan dan riwayatnya (ADR-50), keputusan M3, audit, PDF sumber (setelah verifikasi integritas) | Teks halaman, klasifikasi, field, Markdown, temuan |
 | M4 | Impor rekap berversi, cakupan SEP | Rekonsiliasi |
 | M5 | Teks dan metadata per halaman (metode native/OCR, alasan, DPI, status baca) | Jenis dokumen, Markdown final |
 | M6 | Klasifikasi per halaman, segmen hasil klasifikasi, penugasan usulan dari isi | Field terstruktur |
@@ -59,4 +59,5 @@ Implikasi kompatibilitas:
 |---|---|---|
 | 2026-12-09 | DRAF v0.1 | Prinsip dan fase integrasi |
 | 2026-12-10 | – | Prinsip 5 dan 6 (ADR-47, pemisahan fakta/temuan/keputusan) |
+| 2026-12-11 | DRAF v0.3 | Ketersediaan data M3 diperjelas: riwayat scan, riwayat lokasi per path, penugasan per pengajuan (ADR-50), PDF setelah verifikasi integritas |
 | 2026-12-10 | DRAF v0.2 | Review PR #3: ketersediaan data per milestone (M3 metadata, M5 teks halaman, M6 klasifikasi, M7 Markdown final dan `dprs.extraction/1`, M8 temuan, M9 keputusan) |

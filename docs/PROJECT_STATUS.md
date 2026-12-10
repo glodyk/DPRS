@@ -1,9 +1,9 @@
 # DPRS — Project Status
 
-Terakhir diperbarui: 2026-12-10
+Terakhir diperbarui: 2026-12-11
 
 ## Status saat ini
-**Fase: Milestone 2 — UI Skeleton diterima** (Windows acceptance W1–W8 PASS, diuji user pada commit `5778bba`, 2026-12-10; CI 6/6 PASS; PR #2 di-merge ke `main`, `7d87eba`). Berikutnya: finalisasi PR #3 (dokumentasi arsitektur), lalu Tahap 1 M3 — Claim Submission & Document Input setelah disetujui user. M1 diterima 2026-12-10 (W1–W14 PASS) dan di-merge ke `main` (`6bcd51e`).
+**Fase: Milestone 3 — Tahap 1 (spesifikasi dan keputusan arsitektur).** Implementasi M3 (slice M3.2–M3.7) **belum dimulai**. Milestone 2 — UI Skeleton diterima (Windows acceptance W1–W8 PASS, diuji user pada commit `5778bba`, 2026-12-10; CI 6/6 PASS; PR #2 di-merge ke `main`, `7d87eba`). PR #3 (dokumentasi arsitektur) di-merge ke `main` (`bdff04e`). **Tahap 1 M3 — Claim Submission & Document Input:** spesifikasi teknis direview user dan open questions OQ-01…OQ-23 diputuskan 2026-12-11 (ADR-50); dokumen acuan direvisi lewat PR dokumentasi tersendiri. Implementasi M3.2 belum dimulai dan menunggu review PR itu. M1 diterima 2026-12-10 (W1–W14 PASS) dan di-merge ke `main` (`6bcd51e`).
 
 ## Milestone
 | # | Milestone | Status | Kriteria penerimaan |
@@ -11,7 +11,7 @@ Terakhir diperbarui: 2026-12-10
 | 0 | Analisis & rancangan | ✅ Disetujui | `ANALISIS_AWAL.md`, `ARCHITECTURE.md`, `DATABASE.md` disetujui |
 | 1 | Project Foundation | ✅ Diterima 2026-12-10 (Windows W1–W14 PASS) | Kriteria 1–19 di laporan M1 |
 | 2 | UI Skeleton | ✅ Diterima 2026-12-10 (Windows W1–W8 PASS pada `5778bba`; PR #2 di-merge ke `main`, `7d87eba`) | 12 kriteria dari user (2026-12-10): 7 modul dapat dinavigasi, status dari API aktual, empty/error state, **tanpa data atau proses fiktif**, lint/typecheck/build lulus, backend M1 tidak berubah |
-| 3 | Claim Submission & Document Input | ⚪ Fondasi | Pengajuan (satu jenis klaim, susulan/koreksi/kirim ulang + `submission_links`, `closed` menolak perubahan), registrasi PDF (konten + lokasi dengan nama file), episode/berkas dugaan tanpa deduplikasi otomatis, satu segmen dugaan per file, profil petugas, keputusan penugasan/penggabungan episode, `audit_events`, kunci HMAC (pembuatan, akses, backup/restore, rotasi) (ADR-40…46) |
+| 3 | Claim Submission & Document Input | 🟡 Tahap 1 (spesifikasi v0.2 + ADR-50) dalam review PR dokumentasi; implementasi belum dimulai | Pengajuan (satu jenis klaim, susulan/koreksi/kirim ulang + `submission_links`, `closed` menolak perubahan), registrasi PDF (konten + lokasi dengan nama file), episode/berkas dugaan tanpa deduplikasi otomatis, satu segmen dugaan per file, profil petugas, keputusan penugasan/penggabungan episode, `audit_events`, kunci HMAC (pembuatan, akses, backup/restore, rotasi) (ADR-40…46) |
 | 4 | Recap Import & Coverage | ⚪ | Impor TXT/XLSX e-Klaim berversi, penggabungan, cakupan SEP (luar rekap, rekap tanpa berkas). Menunggu contoh format (Q-19) |
 | 5 | Extraction Engine | ⚪ | Native/OCR per halaman (referensi `convert.py` v4), sinyal OCR, antrean, worker adaptif, retry, recovery setelah kill proses, benchmark |
 | 6 | Page Classification | ⚪ | Jenis per halaman + keyakinan + bukti, halaman lanjutan, `unknown`, segmentasi, aturan berversi per profil faskes, koreksi petugas |
@@ -24,7 +24,7 @@ Terakhir diperbarui: 2026-12-10
 
 Roadmap M3–M12 adalah **roadmap sementara** (arah disetujui user 2026-12-10; MVP di M9). Roadmap ini menggantikan M3–M9 lama: Input Manager → M3; Processing Engine → M5; Markdown Engine → M7; Document Classifier (M5b) → M6 + M8; Document Review dan Reporting → M9; Rekap Matching → M4 + M8 + M10; Pengingat → M11 (Telegram tidak diadopsi).
 
-## Keputusan arsitektur pemeriksaan klaim (disetujui 2026-12-10)
+## Keputusan arsitektur pemeriksaan klaim (ADR-40…49 disetujui 2026-12-10; ADR-50 disetujui 2026-12-11)
 Detail dan alasan: `ARCHITECTURE.md` §3.1–§3.3; entitas: `DATABASE.md` §2; kontrak data: `DOCUMENT_STANDARD.md`.
 
 | ID | Keputusan | ADR |
@@ -38,6 +38,7 @@ Detail dan alasan: `ARCHITECTURE.md` §3.1–§3.3; entitas: `DATABASE.md` §2; 
 | F-05 (B) | Profil petugas lokal sebagai atribusi, bukan autentikasi | ADR-46 |
 | Prinsip 4 | Aturan klinis/koding tidak di DPRS sampai batas DESKON disepakati | ADR-47 |
 | Prinsip 5 | Rekonsiliasi hanya pasangan yang setara; tarif INA-CBG ≠ total billing | ADR-48 |
+| OQ-07 (2026-12-11) | Penugasan segmen per pengajuan: `segment_assignments.submission_id` wajib, satu penugasan aktif per (`segment_id`, `submission_id`) | ADR-50 |
 
 Tujuh invarian lintas milestone: `ARCHITECTURE.md` §3.2.
 
@@ -45,12 +46,43 @@ Fondasi M3 vs fitur berikutnya:
 - **M3 (fondasi):** menyiapkan **model data dan kontrak minimal** yang dibutuhkan, bukan mengimplementasikan fungsi M4–M9 sekaligus. Isi: tabel `DATABASE.md` §2.3, aturan append-only (§2.5), nama file per lokasi (§2.7), pengajuan tertutup (§2.8), episode tanpa deduplikasi otomatis (§2.9), keterkaitan penugasan–keputusan–audit (§2.10), kunci HMAC (ARCHITECTURE §6.1), pemilihan profil, dan keputusan M3 (`assign`/`confirm` penugasan segmen, `merge` episode). Kolom yang baru dipakai milestone berikutnya boleh dibuat nullable atau ditambah lewat migrasi saat milestone itu.
 - **M4–M9 (fitur):** impor rekap (M4), teks halaman (M5), klasifikasi (M6), field + Markdown final + `dprs.extraction/1` (M7), temuan (M8), konfirmasi berkas dan laporan (M9). Tabel §2.4 dibuat pada milestone masing-masing tanpa mengubah arti tabel inti M3. Ketersediaan data per milestone untuk DESKON: INTEGRATION.md.
 
+## Keputusan Tahap 1 M3 (2026-12-11)
+Sumber: review user atas spesifikasi teknis M3. Rincian: `M3_SPECIFICATION.md` §14; penerapan di ARCHITECTURE (ADR-50, §4, §4.2), DATABASE (§2.3, §2.7, §2.10, §2.13, §2.14), API, DOCUMENT_STANDARD.
+
+| OQ | Keputusan |
+|---|---|
+| OQ-01 | Scan oleh worker lokal (satu thread latar belakang dalam satu proses backend) + `source_scans` + polling |
+| OQ-02 | `processing_runs` dimajukan ke M3 |
+| OQ-03 | `pypdf` di balik abstraksi `PdfInspector`; batas waktu di thread adalah soft timeout; hard timeout lewat isolasi proses bila diwajibkan |
+| OQ-04 | Profil terpilih disimpan server-side di `settings` |
+| OQ-05 | Tidak ada `/fs/browse` di M3; path folder diketik |
+| OQ-06 | Pengajuan dibuat `open`, otomatis `in_review` pada keputusan pertama, `closed` terminal |
+| OQ-07 | Arah A dengan `submission_id` wajib di `segment_assignments`; penugasan aktif per `segment_id` + `submission_id` (ADR-50) |
+| OQ-08 | Segmen tanpa dugaan SEP mendapat penugasan `unassigned` dari mesin |
+| OQ-09 | Riwayat lokasi per path lewat baris baru + `replaces_location_id` |
+| OQ-10 | PDF tak terbaca: `read_status=pending` + `read_error_code` |
+| OQ-11 | Saran gabung episode, tanpa penggabungan otomatis |
+| OQ-12 | Nama file dengan beberapa dugaan SEP: peringatan, tidak dipilih otomatis |
+| OQ-13 | Kunci audit tidak tersedia menolak keputusan dan penutupan, tidak menghentikan scan |
+| OQ-14 | `folder_name` termasuk `sep_origin` |
+| OQ-15 | Dokumentasi mengikuti format URN problem M1 (`urn:dprs:problem:<code-kebab>`) |
+| OQ-16 | Tanpa `Idempotency-Key` di M3; pengiriman ganda dicegah di UI |
+| OQ-17 | Nama profil boleh diubah dengan audit; nama faskes tidak diubah di M3 |
+| OQ-18 | Alasan pindah/lepas penugasan opsional |
+| OQ-19 | Pola nomor SEP dan nama folder **menunggu contoh sintetis dari user**; tidak ada pola yang dikarang |
+| OQ-20 | Lewati file tersembunyi/sistem, maksimum 500 MB per file, tidak mengikuti symlink/junction |
+| E-24 (review PR #4) | Sumber bersarang dalam satu pengajuan ditolak (`SOURCE_PATH_INVALID`, `overlaps_existing`); sumber yang sama di pengajuan berbeda diperbolehkan |
+| OQ-21 | Pembatalan penggabungan episode = keputusan baru yang diaudit |
+| OQ-22 | `meta.json` tidak dibuat di M3 |
+| OQ-23 | Target awal NFR-04 disetujui, diverifikasi di Windows acceptance |
+
 ## Keputusan yang menunggu user
 - Q-25 (data dan fungsi yang sudah ada di DESKON: verifikasi klinis/koding, BAST/BAKB), Q-02 (spesifikasi laptop), Q-16 (lisensi bila didistribusikan)
 - Q-19 (contoh struktur rekap e-Klaim TXT/XLSX sintetis, kolom tarif RS dan Top Up) — prasyarat M4; Q-20 (daftar dokumen wajib per jenis klaim) — prasyarat M8
 - Q-35 (baru, untuk Tahap 1 M9): apakah ekspor laporan verifikasi membutuhkan kolom identitas seperti No. SEP. Sampai diputuskan, ekspor tidak memuat identitas pasien atau nama file sumber (ARCHITECTURE §6.2)
 - Q-26 (cakupan FKTP/Apotek/Optik), Q-28 (aturan BAKB dan batas BA: hari kalender/kerja), Q-29 (cek "resume tanpa ICD" administratif atau medis), Q-30 (target performa dan akurasi), Q-33 (jumlah format faskes), Q-34 (keseragaman cetakan INA-CBG)
-- Dijawab 2026-12-10: Q-27 (ADR-40), Q-31 (ADR-41)
+- OQ-19 (Tahap 1 M3): contoh sintetis format nomor SEP dan konvensi nama folder (faskes, RI/RJ) — prasyarat slice M3.5
+- Dijawab 2026-12-10: Q-27 (ADR-40), Q-31 (ADR-41). Dijawab 2026-12-11: OQ-01…OQ-23 kecuali OQ-19 (ADR-50); Q-30 sebagian (target awal scan NFR-04)
 - Asumsi A-01…A-10
 - Lisensi PyMuPDF bila didistribusikan — Q-16
 
@@ -256,11 +288,12 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 - Belum ada unit test frontend (lint, typecheck, build, dan uji browser saja). Diusulkan mulai M2.
 
 ### Pekerjaan berikutnya
-- Finalisasi PR #3 dan keputusan merge, lalu persiapan Milestone 3 — Claim Submission & Document Input (setelah disetujui user).
+- Finalisasi PR #3 dan keputusan merge, lalu persiapan Milestone 3 — Claim Submission & Document Input (setelah disetujui user). *Selesai: PR #3 di-merge (`bdff04e`); Tahap 1 M3 berjalan.*
 
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-11 | Keputusan Tahap 1 M3 (OQ-01…OQ-23) dan ADR-50 dicatat; dokumen acuan direvisi: penugasan segmen per pengajuan, riwayat lokasi per path, `processing_runs` dan `source_scans`, status dan pembatalan scan, siklus status pengajuan, `PdfInspector` dengan soft/hard timeout, verifikasi integritas PDF; spesifikasi M3 masuk repo. Tanpa perubahan kode atau migrasi | ARCHITECTURE, DATABASE, API, DOCUMENT_STANDARD, INTEGRATION, PROJECT_STATUS, M3_SPECIFICATION (PR dokumentasi) | – (dokumentasi); revisi setelah review PR #4: penegakan invarian rantai penugasan dan lokasi, kapasitas `PdfInspector`, verifikasi integritas tanpa cache, perlindungan pengajuan ganda, keputusan E-24 |
 | 2026-12-10 | PR #2 (M2 UI Skeleton) di-merge ke `main` (`7d87eba`) oleh user setelah final review (READY TO MERGE, tanpa temuan Critical/High/Medium); branch dokumentasi PR #3 diperbarui dari `main` | PROJECT_STATUS (PR #3) | CI 6/6 pada `cb1259d` |
 | 2026-12-10 | Koreksi dokumentasi setelah review user atas PR #3: nama file pindah ke lokasi; pengajuan `closed`; kunci HMAC (pembuatan, akses, backup/restore, rotasi, kehilangan; HMAC bukan enkripsi); episode tanpa SEP tidak dideduplikasi otomatis, penggabungan lewat keputusan; istilah pengajuan vs berkas klaim; keputusan merujuk `run_id` dan temuan; riwayat penugasan vs keputusan; matriks privasi per kanal; batas fondasi M3; ketersediaan data per milestone di INTEGRATION. ADR-40…49 dan invarian tidak berubah | ARCHITECTURE, DATABASE, DOCUMENT_STANDARD, API, INTEGRATION, PROJECT_STATUS, references/ (PR #3) | – (dokumentasi) |
 | 2026-12-10 | Keputusan arsitektur pemeriksaan klaim disetujui (Q-27, Q-31, F-01…F-05) dan dicatat sebagai ADR-40…49 + tujuh invarian; rancangan entitas; standar dokumen direvisi; roadmap sementara M3–M12; referensi OCR + referensi domain dibawa ke `main` | ARCHITECTURE, DATABASE, DOCUMENT_STANDARD, API, INTEGRATION, ENVIRONMENT, PROJECT_STATUS, references/ (PR dokumentasi) | – (dokumentasi) |
@@ -281,4 +314,4 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 | 2026-12-09 | Analisis video demo (frame), evaluasi arsitektur, rancangan M1, risiko | `ANALISIS_AWAL.md`, `docs/*` | – |
 
 ## Berikutnya
-Finalisasi PR #3 (dokumentasi arsitektur pemeriksaan klaim) dan keputusan merge. Setelah itu Tahap 1 M3 — Claim Submission & Document Input berdasarkan ADR-40…49, setelah disetujui user.
+Review dan merge PR dokumentasi keputusan Tahap 1 M3. Setelah disetujui user: slice M3.2 (fondasi skema dan audit) sesuai `M3_SPECIFICATION.md` §13. Contoh sintetis untuk OQ-19 dibutuhkan sebelum slice M3.5.
