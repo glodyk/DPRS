@@ -58,6 +58,9 @@ PDF sumber: dibaca langsung dari folder input (read-only)
 | ADR-26 | Tanpa hak Administrator; memakai instalasi Tesseract yang ada via `.env`; tidak mengubah PATH global maupun project lama | Batasan laptop user (ENVIRONMENT.md) | Ditetapkan user |
 | ADR-27 | Versi DuckDB dipatok tepat (`duckdb==2.0.1` + `uv.lock`); `memory_limit`/`threads` via env; ekstensi autoinstall/autoload dimatikan | Format file terikat versi; RAM untuk OCR; tanpa akses internet | Diterapkan M1 |
 | ADR-28 | Migrasi SQL berurutan (`migrations/NNNN_*.sql`) dengan checksum, satu transaksi per migrasi, **backup otomatis** sebelum migrasi pada DB yang sudah berisi | DuckDB membatasi ALTER; migrasi dapat diaudit dan dipulihkan | Diterapkan M1 |
+| ADR-30 | Frontend: route group `(app)` dengan satu AppShell; modul didefinisikan sekali di `config/navigation.ts`; `components/ui` (presentasional, tanpa API), `features/<modul>` (isi modul), `lib/api` (klien terpusat), logika berupa fungsi murni yang dites | Modular, mudah dikembangkan per milestone, tanpa duplikasi | Diterapkan M2 |
+| ADR-31 | Status sistem dari satu `SystemStatusProvider` (polling `/health` 15 detik, pause saat tab tersembunyi); status tidak diketahui tidak pernah hijau; UI tidak menampilkan data atau proses fiktif (angka "—", empty state + milestone) | Status operasional harus jujur; beban backend kecil | Diterapkan M2 |
+| ADR-32 | Ikon `lucide-react` (dibundel saat build); test frontend: Vitest untuk logika murni (di `check.ps1`), Playwright dengan API di-mock untuk smoke UI (CI) | Konsisten, offline; Playwright tidak dipasang di laptop user | Diterapkan M2 (keputusan user K3, K4) |
 | ADR-29 | Snapshot konsisten (`POST /system/snapshots`, CLI saat aplikasi mati) ke file DuckDB atau Parquet | File DB terkunci selama DPRS berjalan | Diterapkan M1 |
 | ADR-25 | `/health` tidak menampilkan path absolut data dir (hanya di log startup) | Konsisten dengan aturan "path absolut tidak keluar dari API" | Diterapkan M1 (menyimpang dari draf §7 tugas 1.6) |
 
@@ -125,6 +128,7 @@ DPRS_DATA_DIR/                      (default ./data, di luar git)
 |---|---|---|
 | 2026-12-09 | Draf awal | Inisiasi proyek |
 | 2026-12-09 | ADR-04/05 direvisi: DuckDB menggantikan SQLite; ADR-27…29 | Keputusan user setelah evaluasi DuckDB |
+| 2026-12-10 | ADR-30…32: arsitektur frontend M2 | Rencana M2 Tahap 1 disetujui user |
 | 2026-12-10 | ADR-11 direvisi: referensi OCR utama `convert.py` v4 (PyMuPDF `get_textpage_ocr`, tessdata via `.env`, DPI adaptif) | Koreksi referensi oleh user |
 | 2026-12-09 | ADR-11 direvisi (engine via benchmark), ADR-26 (lingkungan tanpa Admin) | Keputusan user |
 | 2026-12-09 | ADR-23…25 dari implementasi M1 | Temuan saat implementasi |
