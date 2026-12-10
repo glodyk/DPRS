@@ -6,7 +6,7 @@ import { DataTable, type Column } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs } from "@/components/ui/tabs";
 
-// Column set planned for M4 jobs. No row type exists yet, so rows are always empty.
+// Column set planned for M5 (Extraction Engine) jobs. No row type exists yet, so rows are always empty.
 type JobRow = never;
 
 const col = (key: string, header: string, className?: string): Column<JobRow> => ({
@@ -53,7 +53,7 @@ function table(columns: Column<JobRow>[], caption: string, title: string) {
       columns={columns}
       rows={[]}
       rowKey={() => ""}
-      empty={<EmptyState compact icon={Cpu} title={title} description="Processing engine (native/OCR per halaman, antrean, retry, recovery) dibangun di M4." milestone="Tersedia di M4" />}
+      empty={<EmptyState compact icon={Cpu} title={title} description="Extraction Engine (native/OCR per halaman, antrean, retry, recovery) dibangun di M5." milestone="Tersedia di M5" />}
     />
   );
 }

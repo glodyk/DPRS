@@ -13,7 +13,7 @@ export default function ProcessingCenterPage() {
     <ModulePage id="processing">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {QUEUE_FIGURES.map((label) => (
-          <StatTile key={label} label={label} value={null} hint="Belum ada data: processing engine di M4" />
+          <StatTile key={label} label={label} value={null} hint="Belum ada data: Extraction Engine di M5" />
         ))}
       </div>
       <Section title="Job pemrosesan" description="Antrean, hasil, dan riwayat ekstraksi teks per dokumen (native atau OCR per halaman).">

@@ -11,15 +11,15 @@ import { moduleMetadata } from "@/lib/page-metadata";
 export const metadata = moduleMetadata("reports");
 
 const EXPORT_FORMATS = [
-  { id: "txt", label: "TXT", description: "Teks hasil ekstraksi per dokumen", icon: FileText },
-  { id: "xlsx", label: "Excel (.xlsx)", description: "Rekap dokumen dan metadata", icon: FileSpreadsheet },
+  { id: "txt", label: "TXT", description: "Ringkasan hasil pemeriksaan per pengajuan klaim", icon: FileText },
+  { id: "xlsx", label: "Excel (.xlsx)", description: "Rekap hasil pemeriksaan per berkas klaim", icon: FileSpreadsheet },
   { id: "csv", label: "CSV", description: "Rekap untuk diolah aplikasi lain", icon: Sheet },
 ] as const;
 
 export default function ReportingPage() {
   return (
     <ModulePage id="reports">
-      <Section title="Periode" description="Filter laporan berdasarkan tanggal dokumen masuk. Aktif di M7.">
+      <Section title="Periode" description="Filter laporan berdasarkan periode pengajuan klaim. Aktif di M9.">
         <div className="grid gap-3 sm:grid-cols-[160px_160px]">
           <Field label="Dari" htmlFor="report-from">
             <TextInput id="report-from" type="date" disabled />
@@ -31,20 +31,20 @@ export default function ReportingPage() {
       </Section>
       <Section title="Ringkasan dokumen">
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          {["Dokumen masuk", "Selesai diproses", "Sebagian / gagal", "Sudah direview"].map((label) => (
-            <StatTile key={label} label={label} value={null} hint="Belum ada data: laporan di M7" />
+          {["Dokumen masuk", "Selesai diproses", "Sebagian / gagal", "Hasil dikonfirmasi"].map((label) => (
+            <StatTile key={label} label={label} value={null} hint="Belum ada data: laporan di M9" />
           ))}
         </div>
       </Section>
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title="Statistik pemrosesan" description="Halaman native vs OCR, durasi, kegagalan.">
-          <EmptyState compact icon={BarChart3} title="Belum ada statistik pemrosesan" milestone="M7" />
+          <EmptyState compact icon={BarChart3} title="Belum ada statistik pemrosesan" milestone="M9" />
         </Section>
         <Section title="Statistik review" description="Hasil pemeriksaan per status review.">
-          <EmptyState compact icon={BarChart3} title="Belum ada statistik review" milestone="M7" />
+          <EmptyState compact icon={BarChart3} title="Belum ada statistik review" milestone="M9" />
         </Section>
       </div>
-      <Section title="Export" description="File export dibuat di komputer ini; tidak ada yang dikirim ke layanan eksternal.">
+      <Section title="Export" description="File export dibuat di komputer ini; tidak ada yang dikirim ke layanan eksternal. Export tidak memuat identitas pasien atau nama file sumber.">
         <ul className="divide-y divide-slate-100">
           {EXPORT_FORMATS.map(({ id, label, description, icon: Icon }) => (
             <li key={id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
@@ -55,7 +55,7 @@ export default function ReportingPage() {
                   <span className="block text-xs text-slate-500">{description}</span>
                 </span>
               </span>
-              <Button disabled title="Export tersedia di M7">
+              <Button disabled title="Export tersedia di M9">
                 <Download className="size-4" aria-hidden /> Export
               </Button>
             </li>

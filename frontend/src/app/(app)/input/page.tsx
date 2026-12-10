@@ -15,12 +15,12 @@ export default function DocumentInputPage() {
     <ModulePage id="input">
       <Notice title="Ingestion belum aktif di M2">
         Halaman ini menampilkan struktur Document Input. Belum ada dokumen yang dibaca, disalin, atau
-        disimpan oleh DPRS. Scan folder diimplementasikan di M3 (Input Manager).
+        disimpan oleh DPRS. Pengajuan klaim dan scan folder diimplementasikan di M3 (Claim Submission & Document Input).
       </Notice>
 
       <Section
         title="Folder sumber (alur utama)"
-        description="DPRS membaca berkas klaim langsung dari folder lokal. Nama folder memberi metadata rumah sakit dan jenis layanan (RJ/RI)."
+        description="DPRS membaca berkas klaim langsung dari folder lokal yang didaftarkan ke sebuah pengajuan klaim. Jenis klaim (RI atau RJ) ditetapkan pada pengajuan; nama folder dan nama file hanya menjadi dugaan sampai dikonfirmasi isi dokumen atau petugas."
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <Field label="Path folder" htmlFor="source-folder" className="flex-1">
@@ -31,7 +31,7 @@ export default function DocumentInputPage() {
           </Button>
         </div>
         <p className="mt-2 text-xs text-slate-500">
-          Tersedia di M3: scan rekursif, metadata dari nama folder, dan daftar berkas sebelum diproses.
+          Tersedia di M3: pengajuan klaim, scan rekursif, dugaan dari nama folder dan nama file (bukan fakta), dan daftar file sebelum diproses.
         </p>
       </Section>
 

@@ -13,7 +13,7 @@ import { formatTime } from "@/lib/format";
 import { SnapshotAction } from "./snapshot-action";
 
 const UI_VERSION = process.env.NEXT_PUBLIC_DPRS_UI_VERSION ?? "dev";
-const NOT_SET = <span className="text-slate-400">Belum dikonfigurasi (M4)</span>;
+const NOT_SET = <span className="text-slate-400">Belum dikonfigurasi (M5)</span>;
 const code = (v: string) => <code className="font-mono text-xs">{v}</code>;
 
 function General() {
@@ -66,7 +66,7 @@ function OcrEngine() {
               { label: "Bahasa OCR (wajib)", value: t.required_languages.join("+") || "—" },
               { label: "Bahasa terpasang", value: t.languages.join(", ") || "—" },
               { label: "Bahasa belum terpasang", value: t.missing_languages.length ? t.missing_languages.join(", ") : "Tidak ada" },
-              { label: "Engine OCR", value: "PyMuPDF get_textpage_ocr (acuan, ADR-11); parameter ditetapkan lewat benchmark M4" },
+              { label: "Engine OCR", value: "PyMuPDF get_textpage_ocr (acuan, ADR-11); parameter ditetapkan lewat benchmark M5" },
               { label: "Lokasi Tesseract", value: <>Diatur lewat {code("DPRS_TESSERACT_CMD")} di {code(".env")}</> },
               ...(t.detail ? [{ label: "Keterangan", value: t.detail }] : []),
             ]}

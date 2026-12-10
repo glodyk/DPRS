@@ -13,10 +13,10 @@ export const metadata = moduleMetadata("documents");
 type DocumentRow = never; // defined when the repository API exists (M3–M5)
 const col = (key: string, header: string, className?: string): Column<DocumentRow> => ({ key, header, className, render: () => null });
 const COLUMNS = [
-  col("name", "Nama dokumen"),
+  col("name", "Nama file"),
   col("id", "Document ID", "w-64"),
   col("received", "Tanggal masuk", "w-40"),
-  col("status", "Status pemrosesan", "w-44"),
+  col("status", "Status baca", "w-44"),
 ];
 
 export default function DocumentRepositoryPage() {
@@ -27,7 +27,7 @@ export default function DocumentRepositoryPage() {
           <Field label="Cari" htmlFor="doc-search">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
-              <TextInput id="doc-search" placeholder="Nama dokumen atau Document ID" className="pl-8" disabled />
+              <TextInput id="doc-search" placeholder="Nama file atau Document ID" className="pl-8" disabled />
             </div>
           </Field>
           <Field label="Status" htmlFor="doc-status">
@@ -48,7 +48,7 @@ export default function DocumentRepositoryPage() {
           </Field>
         </div>
       </Section>
-      <Section title="Dokumen" description="Setiap dokumen memiliki Document ID (UUIDv7) tetap sesuai standar dprs.document/1.">
+      <Section title="Dokumen" description="Setiap konten PDF memiliki satu Document ID (UUIDv7) tetap sesuai standar dprs.document/1, walaupun ditemukan dengan nama file atau di folder berbeda.">
         <DataTable
           caption="Daftar dokumen"
           columns={COLUMNS}
@@ -58,7 +58,7 @@ export default function DocumentRepositoryPage() {
             <EmptyState
               icon={Archive}
               title="Belum ada dokumen di repository"
-              description="Dokumen terdaftar setelah folder sumber di-scan melalui Document Input."
+              description="Dokumen terdaftar setelah folder sumber sebuah pengajuan klaim di-scan melalui Document Input."
               milestone="Tersedia mulai M3"
             />
           }
