@@ -37,7 +37,7 @@ Terakhir diperbarui: 2026-12-09
 - **CLI** (backend mati): `python -m app.cli info | snapshot | backup`. `python -m app` menolak start dengan pesan jelas bila DB sedang dipakai.
 - **Standar integrasi:** UUIDv7, storage resolver (termasuk `backups/`, `snapshots/`).
 - **Frontend:** status backend (info DuckDB) + tombol **Buat snapshot**; "Backend tidak terhubung" bila backend mati.
-- **Skrip:** `dev.sh`, `check.sh`, `dev.ps1`, `stop.ps1`, `check.ps1`.
+- **Skrip:** `dev.sh`, `check.sh`, `dev.ps1`, `stop.ps1` (hanya proses DPRS), `check.ps1` (W5, ringkasan PASS/FAIL), `lock-tests.ps1` (W5b).
 
 ### Hasil testing (Linux, Python 3.13.18, Node 22, Tesseract 5.3.4, DuckDB 2.0.1)
 | Pemeriksaan | Hasil |
@@ -75,7 +75,9 @@ Cakupan test database: pengaturan memory/threads/ekstensi; migrasi baru, idempot
 | 19 | Backup otomatis sebelum migrasi + prosedur pemulihan terdokumentasi | ✅ (test + DATABASE.md) |
 
 ### Windows acceptance test (dijalankan user di laptop Windows)
-Jalankan di PowerShell biasa (**bukan** "Run as administrator"). Catat hasil tiap langkah.
+Jalankan di PowerShell biasa (**bukan** "Run as administrator"), dari folder repo DPRS (folder yang berisi `backend`, `frontend`, `scripts`). Catat hasil tiap langkah.
+
+Skrip yang dipakai hanya menyentuh proses DPRS: `dev.ps1` menghentikan proses yang ia jalankan sendiri, `stop.ps1` hanya menghentikan proses yang command line atau executable-nya berada di folder DPRS ini. Tidak ada skrip yang mematikan proses berdasarkan nama (`python`, `node`) atau sekadar berdasarkan port. Ketiga skrip (`check.ps1`, `lock-tests.ps1`, `stop.ps1`) juga dijalankan oleh CI di Windows PowerShell 5.1 pada `windows-latest`.
 
 **A. Instalasi tanpa Administrator**
 | # | Langkah | Hasil yang diharapkan |
@@ -84,8 +86,8 @@ Jalankan di PowerShell biasa (**bukan** "Run as administrator"). Catat hasil tia
 | W2 | `git clone …`; `git checkout milestone-1-foundation`; `Copy-Item .env.example .env`; isi `DPRS_TESSERACT_CMD` dengan path Tesseract yang ada | `.env` berisi path dengan `/` |
 | W3 | `cd backend; uv sync` | Python 3.13 dipakai/diunduh per-user; `duckdb==2.0.1` terpasang. Cek: `uv run python -c "import duckdb,sys; print(duckdb.__version__, sys.version)"` → `2.0.1 3.13.x` |
 | W4 | `cd ..\frontend; npm install` | Selesai tanpa error dan tanpa UAC |
-| W5 | `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` | `ALL CHECKS PASSED` (*skipped* hanya boleh untuk test symlink bila Windows tidak mengizinkan symlink; test lock dan `test_windows_api_detects_holder…` harus *passed*) |
-| W5b | `cd backend; 1..5 \| % { uv run pytest -q tests/integration/test_database.py tests/unit/test_lock_classification.py -k "lock or cli or reopen" }` | Lima kali lulus, tanpa *failed* |
+| W5 | Dari folder repo: `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` | **PASS**: tabel *Ringkasan W5* berisi 8 baris `PASS` (ruff check, ruff format, mypy, pytest, openapi, lint, typecheck, build), lalu `ALL CHECKS PASSED`, exit 0. Di blok *short test summary info*, `SKIPPED` hanya boleh untuk test symlink (bila Windows tidak mengizinkan symlink tanpa Developer Mode). **FAIL**: ada baris `FAIL`, ada `FAILED`/`ERROR`, atau test lock/`test_windows_api_detects_holder…` berstatus `SKIPPED` |
+| W5b | Dari folder repo: `powershell -ExecutionPolicy Bypass -File scripts\lock-tests.ps1` | Skrip menjalankan **tepat** 3 test lock (4 item, karena test pertama punya varian `ro` dan `rw`) sebanyak 5 putaran, dan menghitung item yang benar-benar dieksekusi dari laporan JUnit pytest. **PASS**: setiap putaran 4 baris `PASS`, diakhiri `W5b PASS: 5/5 putaran`, exit 0. **FAIL**: ada `FAIL` (gagal, skipped, atau jumlah item ≠ 4); skrip otomatis mencetak output pytest putaran itu dan hasil `diagnose_lock.py` (database sementara, bukan data DPRS) |
 
 **B. Operasi database**
 | # | Langkah | Hasil yang diharapkan |
@@ -98,13 +100,22 @@ Jalankan di PowerShell biasa (**bukan** "Run as administrator"). Catat hasil tia
 **C. Restart, recovery, akses setelah berhenti**
 | # | Langkah | Hasil yang diharapkan |
 |---|---|---|
-| W10 | Ctrl+C di jendela dev; lalu `scripts\stop.ps1` | Kedua proses berhenti; port 8000 dan 3000 "bebas" |
+| W10 | Ctrl+C di jendela dev; lalu `powershell -ExecutionPolicy Bypass -File scripts\stop.ps1` | Kedua proses berhenti; `stop.ps1` mencetak `Port 8000: bebas` dan `Port 3000: bebas`. `stop.ps1` hanya menghentikan proses yang berasal dari folder DPRS ini; program lain di port tersebut dilaporkan `BUKAN proses DPRS, tidak dihentikan` (exit 3) |
 | W11 | Setelah berhenti: `cd backend; uv run python -m app.cli info`, lalu `uv run python -m app.cli backup` | `info` menampilkan duckdb 2.0.1, skema 1, instance_id sama; backup muncul di `data\backups\` |
-| W12 | Simulasi crash: jalankan `dev.ps1`, lalu di PowerShell lain `Stop-Process -Id (Get-NetTCPConnection -LocalPort 8000 -State Listen).OwningProcess -Force` (hanya proses backend DPRS yang mati paksa, proses Python lain tidak tersentuh); tutup jendela dev; jalankan `dev.ps1` lagi | DPRS start normal, Database Normal, **Instance ID sama** dengan W6. Jika port masih terpakai, jalankan `stop.ps1` dulu |
+| W12 | Simulasi crash: jalankan `dev.ps1`, lalu di PowerShell lain `powershell -ExecutionPolicy Bypass -File scripts\stop.ps1 -Ports 8000` (mematikan paksa **hanya** backend DPRS; jendela dev ikut berhenti karena backend hilang); jalankan `dev.ps1` lagi | DPRS start normal, Database Normal, **Instance ID sama** dengan W6 |
 | W13 | Konfigurasi resource: set `DPRS_DB_MEMORY_LIMIT=512MB` dan `DPRS_DB_THREADS=1` di `.env`, jalankan ulang | UI menampilkan RAM maks ~488 MiB dan 1 thread |
 | W14 | Isolasi: periksa bahwa `D:\MSSQL\markitdown-project` dan instalasi Tesseract tidak berubah, dan PATH tidak berubah (`$env:Path` sebelum/sesudah) | Tidak ada perubahan |
 
-Bila satu langkah gagal, kirim pesan error lengkap dan output `uv run python -m app.cli info` (jika relevan).
+**Pemeriksaan akhir M1** (setelah W1–W14): jalankan berurutan, lalu kirim output-nya.
+```powershell
+git rev-parse --short HEAD                      # commit yang diuji
+powershell -ExecutionPolicy Bypass -File scripts\check.ps1        # W5 ulang
+powershell -ExecutionPolicy Bypass -File scripts\lock-tests.ps1   # W5b ulang
+cd backend; uv run python -m app.cli info; cd ..                 # DPRS harus dalam keadaan berhenti
+```
+PASS bila: W1–W14 sesuai kolom hasil, `ALL CHECKS PASSED`, `W5b PASS: 5/5 putaran`, `app.cli info` menampilkan `duckdb_version : 2.0.1`, `schema_version : 1`, dan Instance ID yang sama dengan W6.
+
+Bila satu langkah gagal, kirim seluruh output langkah itu dan output `uv run python -m app.cli info` (jika relevan).
 
 ### Perbaikan setelah W5 di Windows user (2026-12-10)
 W5 user: 58 lulus, 3 gagal (`test_other_process_cannot_open_while_open_and_can_after_close`, `test_second_open_in_same_process_reports_lock_from_other_process`, `test_cli_when_stopped_and_when_running`).
@@ -133,6 +144,7 @@ W5 user: 58 lulus, 3 gagal (`test_other_process_cannot_open_while_open_and_can_a
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-10 | Persiapan acceptance Windows: `stop.ps1` hanya menghentikan proses DPRS; `check.ps1` dengan ringkasan PASS/FAIL; `lock-tests.ps1` (W5b); CI menjalankan ketiganya di Windows PowerShell 5.1 | `scripts/*.ps1`, workflow, PROJECT_STATUS, README | CI windows-latest |
 | 2026-12-10 | Perbaikan deteksi lock DuckDB di Windows (temuan W5); CI Windows + Linux | `app/db/connection.py`, tests, `.github/workflows/backend-tests.yml`, `scripts/diagnose_lock.py` | 76 lulus (Linux), semua lulus (windows-latest) |
 | 2026-12-10 | Referensi OCR diganti ke `convert.py` v4; ADR-11 diperbarui | `docs/references/OCR_REFERENCE_CONVERT_PY.md` (branch `docs/ocr-reference`), ARCHITECTURE, ENVIRONMENT | – |
 | 2026-12-09 | SQLite diganti DuckDB 2.0.1: migrasi SQL, writer tunggal, snapshot, backup, CLI | backend/app/db, migrations, tests, docs | 64 test lulus |

@@ -60,7 +60,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 - Backend dan frontend berjalan **di jendela yang sama**; log keduanya tampil di sana.
 - Buka http://127.0.0.1:3000 (UI) dan http://127.0.0.1:8000/api/v1/docs (API).
 - **Menghentikan:** tekan **Ctrl+C sekali** di jendela tersebut. Script menghentikan seluruh pohon proses (uv → python, node → worker Next.js).
-- Jika jendela ditutup paksa dan port 8000/3000 masih terpakai: `powershell -ExecutionPolicy Bypass -File scripts\stop.ps1`
+- Jika jendela ditutup paksa dan port 8000/3000 masih terpakai: `powershell -ExecutionPolicy Bypass -File scripts\stop.ps1`. Skrip ini hanya menghentikan proses yang berasal dari folder DPRS ini; program lain di port tersebut dibiarkan dan dilaporkan.
 - Bila Windows Firewall bertanya, akses tidak diperlukan karena aplikasi hanya mendengarkan `127.0.0.1`. Pilih *Cancel*.
 
 ### 6. Menjalankan seluruh pemeriksaan (Windows)
@@ -115,7 +115,7 @@ Setelah mengubah API, perbarui kontrak: `cd backend && uv run python scripts/exp
 | `'uv' tidak ditemukan` / `'node' tidak ditemukan` | Buka ulang PowerShell setelah instalasi; cek `uv --version`, `node --version` |
 | UI: "Backend tidak terhubung" | Backend belum jalan atau port berbeda; cek log di jendela dev |
 | Status Tesseract "Terbatas" | `DPRS_TESSERACT_CMD` belum diisi/salah, atau bahasa `ind` tidak ada di `tessdata`. Periksa path di `.env` dan `--list-langs`. Jangan ubah PATH global. |
-| `port 8000 sudah dipakai` | Jalankan `scripts\stop.ps1` |
+| `port 8000 sudah dipakai` | Jalankan `scripts\stop.ps1`. Jika dilaporkan `BUKAN proses DPRS`, tutup program itu sendiri |
 | `DPRS_HOST must be a loopback address` | Disengaja: DPRS hanya boleh listen di `127.0.0.1` |
 | `Database sedang dipakai proses lain` | DPRS lain masih berjalan, atau file dibuka DuckDB CLI/DBeaver. Tutup proses tersebut; jalankan `scripts\\stop.ps1` |
 | Database tidak dapat dibuka setelah memakai DuckDB versi lain | Pulihkan dari `data/backups/` (lihat docs/DATABASE.md) |
@@ -125,7 +125,7 @@ Setelah mengubah API, perbarui kontrak: `cd backend && uv run python scripts/exp
 backend/    FastAPI (app/api, core, db, repositories, schemas, services, processors), migrations/*.sql, tests
 frontend/   Next.js + TypeScript + Tailwind
 docs/       Arsitektur, database, API, standar dokumen, integrasi, status, openapi.json
-scripts/    dev.sh, check.sh (Linux/macOS); dev.ps1, stop.ps1, check.ps1 (Windows)
+scripts/    dev.sh, check.sh (Linux/macOS); dev.ps1, stop.ps1, check.ps1, lock-tests.ps1 (Windows)
 data/       Runtime (diabaikan git)
 ```
 
