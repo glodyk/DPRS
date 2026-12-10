@@ -79,6 +79,19 @@ Jalankan di PowerShell biasa (**bukan** "Run as administrator"), dari folder rep
 
 Skrip yang dipakai hanya menyentuh proses DPRS: `dev.ps1` menghentikan proses yang ia jalankan sendiri, `stop.ps1` hanya menghentikan proses yang command line atau executable-nya berada di folder DPRS ini. Tidak ada skrip yang mematikan proses berdasarkan nama (`python`, `node`) atau sekadar berdasarkan port. Ketiga skrip (`check.ps1`, `lock-tests.ps1`, `stop.ps1`) juga dijalankan oleh CI di Windows PowerShell 5.1 pada `windows-latest`.
 
+**Status di laptop user** (diperbarui 2026-12-10, commit `800fdbd`)
+| Tahap | Langkah | Status |
+|---|---|---|
+| 1 | W1–W4 (konfirmasi versi, `.env`, tanpa UAC) + baseline W14 | ⏳ prasyarat sudah terbukti oleh W5; konfirmasi versi belum dilaporkan |
+| – | W5 | ✅ PASS: 8/8, pytest 74 passed |
+| – | W5b | ✅ PASS: 5/5 putaran, 4/4 test lock |
+| 2 | W6–W7 (start, UI, snapshot) | ⏳ |
+| 3 | W8–W9 (lock saat berjalan, buka snapshot) | ⏳ |
+| 4 | W10–W11 (stop, akses DB setelah berhenti, backup) | ⏳ |
+| 5 | W12 (crash + recovery) | ⏳ |
+| 6 | W13 (memory/threads via `.env`) | ⏳ |
+| 7 | W14 (isolasi) + pemeriksaan akhir | ⏳ |
+
 **A. Instalasi tanpa Administrator**
 | # | Langkah | Hasil yang diharapkan |
 |---|---|---|
