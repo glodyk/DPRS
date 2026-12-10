@@ -1,16 +1,16 @@
 # DPRS — Project Status
 
-Terakhir diperbarui: 2026-12-09
+Terakhir diperbarui: 2026-12-10
 
 ## Status saat ini
-**Fase: Milestone 1 — Project Foundation (revisi DuckDB) selesai, menunggu review ulang dan Windows acceptance test** (PR #1, branch `milestone-1-foundation`). Rancangan disetujui 2026-12-09.
+**Fase: Milestone 1 — Project Foundation selesai dan diterima** (Windows acceptance W1–W14 PASS di laptop user, 2026-12-10; PR #1 di-merge ke `main`). Berikutnya: Milestone 2 — UI Skeleton (rencana Tahap 1 disetujui 2026-12-10).
 
 ## Milestone
 | # | Milestone | Status | Kriteria penerimaan |
 |---|---|---|---|
 | 0 | Analisis & rancangan | ✅ Disetujui | `ANALISIS_AWAL.md`, `ARCHITECTURE.md`, `DATABASE.md` disetujui |
-| 1 | Project Foundation | 🟡 Selesai, menunggu review | Lihat `ANALISIS_AWAL.md` §7 (10 kriteria) |
-| 2 | UI Skeleton | ⚪ | Semua halaman modul dapat dinavigasi, data dummy jelas ditandai |
+| 1 | Project Foundation | ✅ Diterima 2026-12-10 (Windows W1–W14 PASS) | Kriteria 1–19 di laporan M1 |
+| 2 | UI Skeleton | 🟡 Rencana disetujui | 12 kriteria dari user (2026-12-10): 7 modul dapat dinavigasi, status dari API aktual, empty/error state, **tanpa data atau proses fiktif**, lint/typecheck/build lulus, backend M1 tidak berubah |
 | 3 | Input Manager | ⚪ | Scan folder rekursif, metadata RS/layanan/SEP, tanda "dicurigai", daftar sebelum proses |
 | 4 | Processing Engine | ⚪ | Native/OCR per halaman, antrean, worker adaptif, retry, recovery setelah kill proses |
 | 5 | Markdown Engine | ⚪ | Markdown per dokumen sesuai format, validasi |
@@ -54,7 +54,7 @@ Cakupan test database: pengaturan memory/threads/ekstensi; migrasi baru, idempot
 ### Kriteria penerimaan
 | # | Kriteria | Status |
 |---|---|---|
-| 1 | Clone → README → jalan tanpa ubah kode | ✅ Linux. ⏳ Windows (W1–W14) |
+| 1 | Clone → README → jalan tanpa ubah kode | ✅ Linux dan Windows (W1–W14) |
 | 2 | `/api/v1/health` 200 dengan status, versi, database, Tesseract | ✅ |
 | 3 | Tanpa Tesseract → `degraded`, app tetap jalan | ✅ (test) |
 | 4 | UI status; backend mati → "Backend tidak terhubung" | ✅ |
@@ -79,18 +79,17 @@ Jalankan di PowerShell biasa (**bukan** "Run as administrator"), dari folder rep
 
 Skrip yang dipakai hanya menyentuh proses DPRS: `dev.ps1` menghentikan proses yang ia jalankan sendiri, `stop.ps1` hanya menghentikan proses yang command line atau executable-nya berada di folder DPRS ini. Tidak ada skrip yang mematikan proses berdasarkan nama (`python`, `node`) atau sekadar berdasarkan port. Ketiga skrip (`check.ps1`, `lock-tests.ps1`, `stop.ps1`) juga dijalankan oleh CI di Windows PowerShell 5.1 pada `windows-latest`.
 
-**Status di laptop user** (diperbarui 2026-12-10, commit `800fdbd`)
-| Tahap | Langkah | Status |
-|---|---|---|
-| 1 | W1–W4 (konfirmasi versi, `.env`, tanpa UAC) + baseline W14 | ⏳ prasyarat sudah terbukti oleh W5; konfirmasi versi belum dilaporkan |
-| – | W5 | ✅ PASS: 8/8, pytest 74 passed |
-| – | W5b | ✅ PASS: 5/5 putaran, 4/4 test lock |
-| 2 | W6–W7 (start, UI, snapshot) | ⏳ |
-| 3 | W8–W9 (lock saat berjalan, buka snapshot) | ⏳ |
-| 4 | W10–W11 (stop, akses DB setelah berhenti, backup) | ⏳ |
-| 5 | W12 (crash + recovery) | ❌ percobaan pertama: `stop.ps1 -Ports 8000` menolak backend DPRS (lihat *Temuan W12*). Diperbaiki di `9b4d1b0`; **menunggu uji ulang user** |
-| 6 | W13 (memory/threads via `.env`) | ⏳ |
-| 7 | W14 (isolasi) + pemeriksaan akhir | ⏳ |
+**Hasil di laptop Windows user** (dilaporkan user 2026-12-10, commit `f0036a8`; Windows 64-bit, Python 3.13.18, DuckDB 2.0.1, Node.js 24)
+| Langkah | Hasil |
+|---|---|
+| W1–W4 (instalasi tanpa Administrator) | ✅ Prasyarat terbukti oleh W5 (uv, Node, dependensi backend/frontend terpasang); tidak dilaporkan terpisah |
+| W5 `check.ps1` | ✅ PASS: 8/8 langkah, pytest 74 passed, lint/typecheck/build PASS, OpenAPI PASS |
+| W5b `lock-tests.ps1` | ✅ PASS: 5/5 putaran, 4/4 test lock di setiap putaran |
+| W6–W11 (start, UI, snapshot, lock saat berjalan, buka snapshot, stop, akses DB setelah berhenti, backup) | ✅ PASS |
+| W12 (crash + recovery) | ✅ PASS setelah perbaikan `stop.ps1` (`9b4d1b0`); percobaan pertama gagal, lihat *Temuan W12* |
+| W13 (memory/threads via `.env`) | ✅ PASS |
+| W14 (isolasi: Tesseract, PATH, `markitdown-project` tidak berubah) | ✅ PASS |
+| Pemeriksaan akhir | ✅ `check.ps1` ALL CHECKS PASSED; `lock-tests.ps1` 5/5 PASS; `app.cli info`: DuckDB 2.0.1, schema 1, Instance ID tetap; working tree bersih di `f0036a8` |
 
 **A. Instalasi tanpa Administrator**
 | # | Langkah | Hasil yang diharapkan |
@@ -173,12 +172,12 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 - Belum ada unit test frontend (lint, typecheck, build, dan uji browser saja). Diusulkan mulai M2.
 
 ### Pekerjaan berikutnya
-- Review ulang PR #1 dan Windows acceptance test W1–W14.
-- Milestone 2 — UI Skeleton (setelah M1 final dan Windows lulus).
+- Milestone 2 — UI Skeleton di branch `milestone-2-ui-skeleton` dari `main` (keputusan K1–K4, 2026-12-10).
 
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-10 | Windows acceptance M1 W1–W14 PASS di laptop user (`f0036a8`); M1 diterima; rencana M2 Tahap 1 disetujui (K1 basis `main`, K2 folder lokal, K3 `lucide-react`, K4 Vitest + Playwright proporsional) | PROJECT_STATUS | Hasil user |
 | 2026-12-10 | Temuan W12: `stop.ps1` menelusuri leluhur proses tervalidasi (venv launcher + Python terkelola uv); regression test `scripts/tests/stop.tests.ps1`; job CI `windows-uv-managed-python` | `scripts/stop.ps1`, `scripts/tests/stop.tests.ps1`, workflow, PROJECT_STATUS | CI: 6/6 dan 5/5 PASS; versi lama terbukti gagal |
 | 2026-12-10 | Persiapan acceptance Windows: `stop.ps1` hanya menghentikan proses DPRS; `check.ps1` dengan ringkasan PASS/FAIL; `lock-tests.ps1` (W5b); CI menjalankan ketiganya di Windows PowerShell 5.1 | `scripts/*.ps1`, workflow, PROJECT_STATUS, README | CI windows-latest |
 | 2026-12-10 | Perbaikan deteksi lock DuckDB di Windows (temuan W5); CI Windows + Linux | `app/db/connection.py`, tests, `.github/workflows/backend-tests.yml`, `scripts/diagnose_lock.py` | 76 lulus (Linux), semua lulus (windows-latest) |
@@ -192,4 +191,4 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 | 2026-12-09 | Analisis video demo (frame), evaluasi arsitektur, rancangan M1, risiko | `ANALISIS_AWAL.md`, `docs/*` | – |
 
 ## Berikutnya
-Setelah disetujui: Milestone 1 — Project Foundation.
+Milestone 2 — UI Skeleton.
