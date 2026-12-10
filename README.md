@@ -60,7 +60,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 - Backend dan frontend berjalan **di jendela yang sama**; log keduanya tampil di sana.
 - Buka http://127.0.0.1:3000 (UI) dan http://127.0.0.1:8000/api/v1/docs (API).
 - **Menghentikan:** tekan **Ctrl+C sekali** di jendela tersebut. Script menghentikan seluruh pohon proses (uv → python, node → worker Next.js).
-- Jika jendela ditutup paksa dan port 8000/3000 masih terpakai: `powershell -ExecutionPolicy Bypass -File scripts\stop.ps1`. Skrip ini hanya menghentikan proses yang berasal dari folder DPRS ini; program lain di port tersebut dibiarkan dan dilaporkan.
+- Jika jendela ditutup paksa dan port 8000/3000 masih terpakai: `powershell -ExecutionPolicy Bypass -File scripts\stop.ps1`. Skrip ini hanya menghentikan proses yang berasal dari folder DPRS ini (termasuk interpreter Python yang dijalankan oleh `.venv`); program lain di port tersebut dibiarkan dan dilaporkan. Tambahkan `-WhatIf` untuk melihat apa yang akan dihentikan tanpa menghentikannya.
 - Bila Windows Firewall bertanya, akses tidak diperlukan karena aplikasi hanya mendengarkan `127.0.0.1`. Pilih *Cancel*.
 
 ### 6. Menjalankan seluruh pemeriksaan (Windows)

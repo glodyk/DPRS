@@ -88,7 +88,7 @@ Skrip yang dipakai hanya menyentuh proses DPRS: `dev.ps1` menghentikan proses ya
 | 2 | W6–W7 (start, UI, snapshot) | ⏳ |
 | 3 | W8–W9 (lock saat berjalan, buka snapshot) | ⏳ |
 | 4 | W10–W11 (stop, akses DB setelah berhenti, backup) | ⏳ |
-| 5 | W12 (crash + recovery) | ⏳ |
+| 5 | W12 (crash + recovery) | ❌ percobaan pertama: `stop.ps1 -Ports 8000` menolak backend DPRS (lihat *Temuan W12*). Diperbaiki di `9b4d1b0`; **menunggu uji ulang user** |
 | 6 | W13 (memory/threads via `.env`) | ⏳ |
 | 7 | W14 (isolasi) + pemeriksaan akhir | ⏳ |
 
@@ -115,7 +115,7 @@ Skrip yang dipakai hanya menyentuh proses DPRS: `dev.ps1` menghentikan proses ya
 |---|---|---|
 | W10 | Ctrl+C di jendela dev; lalu `powershell -ExecutionPolicy Bypass -File scripts\stop.ps1` | Kedua proses berhenti; `stop.ps1` mencetak `Port 8000: bebas` dan `Port 3000: bebas`. `stop.ps1` hanya menghentikan proses yang berasal dari folder DPRS ini; program lain di port tersebut dilaporkan `BUKAN proses DPRS, tidak dihentikan` (exit 3) |
 | W11 | Setelah berhenti: `cd backend; uv run python -m app.cli info`, lalu `uv run python -m app.cli backup` | `info` menampilkan duckdb 2.0.1, skema 1, instance_id sama; backup muncul di `data\backups\` |
-| W12 | Simulasi crash: jalankan `dev.ps1`, lalu di PowerShell lain `powershell -ExecutionPolicy Bypass -File scripts\stop.ps1 -Ports 8000` (mematikan paksa **hanya** backend DPRS; jendela dev ikut berhenti karena backend hilang); jalankan `dev.ps1` lagi | DPRS start normal, Database Normal, **Instance ID sama** dengan W6 |
+| W12 | Simulasi crash: jalankan `dev.ps1`, lalu di PowerShell lain `powershell -ExecutionPolicy Bypass -File scripts\stop.ps1 -Ports 8000` (output memuat `milik DPRS [<pid>(python.exe) <- <pid>(python.exe)]`) (mematikan paksa **hanya** backend DPRS; jendela dev ikut berhenti karena backend hilang); jalankan `dev.ps1` lagi | DPRS start normal, Database Normal, **Instance ID sama** dengan W6 |
 | W13 | Konfigurasi resource: set `DPRS_DB_MEMORY_LIMIT=512MB` dan `DPRS_DB_THREADS=1` di `.env`, jalankan ulang | UI menampilkan RAM maks ~488 MiB dan 1 thread |
 | W14 | Isolasi: periksa bahwa `D:\MSSQL\markitdown-project` dan instalasi Tesseract tidak berubah, dan PATH tidak berubah (`$env:Path` sebelum/sesudah) | Tidak ada perubahan |
 
@@ -145,6 +145,28 @@ W5 user: 58 lulus, 3 gagal (`test_other_process_cannot_open_while_open_and_can_a
 
 **Hasil:** Linux 76 lulus, 1 skipped (test khusus Windows). `windows-latest` (Windows Server, UI bahasa Inggris, Python 3.13.17, DuckDB 2.0.1): semua test lulus dan test lock lulus 10 kali berturut-turut (commit `561abca`). **Validasi akhir tetap W5 di laptop user**, karena runner CI bukan laptop user dan bahasa Windows-nya berbeda.
 
+### Temuan W12 di Windows user (2026-12-10)
+**Gejala:** `stop.ps1 -Ports 8000` melaporkan backend DPRS sebagai "BUKAN proses DPRS". Proses yang listen di port 8000 (PID 20580) adalah `python.exe -m app` dari `%APPDATA%\uv\python\cpython-3.13-…\python.exe`; parent-nya (PID 14036) adalah `D:\MSSQL\DPRS\backend\.venv\Scripts\python.exe -m app`.
+
+**Akar masalah:** di Windows, `.venv\Scripts\python.exe` adalah *launcher*. Launcher ini menjalankan interpreter dasar sebagai **proses anak**, dan anak itulah yang membuka port. Bila venv dibuat dari Python yang dikelola uv, executable dan command line proses anak tidak memuat path repo. `stop.ps1` lama hanya memeriksa proses pemilik port. Bug ini direproduksi di CI (`windows-uv-managed-python`): `stop.ps1` versi `5d478c9` gagal pada kasus 4 dan 5 dengan exit 3. Di CI sebelumnya bug tidak muncul karena venv dibuat dari Python `setup-python`, bukan Python terkelola uv.
+
+**Perbaikan** (`scripts/stop.ps1`): proses pemilik port dianggap milik DPRS bila proses itu **atau leluhurnya** berjalan dari folder DPRS ini. Setiap langkah ke atas divalidasi:
+- hanya `python`, `pythonw`, `uv`, `node` yang ditelusuri, maksimal 6 tingkat; PowerShell, cmd, dan explorer tidak pernah ditelusuri;
+- parent harus dibuat **sebelum** child, sehingga PID parent yang sudah dipakai ulang oleh proses lain ditolak;
+- proses DPRS teratas dihentikan beserta turunannya (`taskkill /T /F`).
+
+Proses asing tetap dibiarkan (exit 3). Ditambahkan opsi `-WhatIf` untuk melihat apa yang akan dihentikan tanpa menghentikannya.
+
+**Regression test** `scripts/tests/stop.tests.ps1` (6 kasus):
+1. Python asing;
+2. Python asing yang dijalankan Python asing;
+3. Python asing dengan working directory di DPRS;
+4. parent venv DPRS dengan child interpreter di luar repo;
+5. backend asli `uv run python -m app`;
+6. frontend `next dev`.
+
+CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan dengan Python terkelola uv seperti di laptop user (kasus 1–5 PASS; versi lama gagal di kasus 4 dan 5). **W12 belum PASS sampai diuji ulang di laptop user.**
+
 ### Penyimpangan dari rencana
 - Database diganti dari SQLite ke DuckDB atas keputusan user (ADR-04 direvisi).
 - Health tidak menampilkan path data dir (ADR-25).
@@ -157,6 +179,7 @@ W5 user: 58 lulus, 3 gagal (`test_other_process_cannot_open_while_open_and_can_a
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-10 | Temuan W12: `stop.ps1` menelusuri leluhur proses tervalidasi (venv launcher + Python terkelola uv); regression test `scripts/tests/stop.tests.ps1`; job CI `windows-uv-managed-python` | `scripts/stop.ps1`, `scripts/tests/stop.tests.ps1`, workflow, PROJECT_STATUS | CI: 6/6 dan 5/5 PASS; versi lama terbukti gagal |
 | 2026-12-10 | Persiapan acceptance Windows: `stop.ps1` hanya menghentikan proses DPRS; `check.ps1` dengan ringkasan PASS/FAIL; `lock-tests.ps1` (W5b); CI menjalankan ketiganya di Windows PowerShell 5.1 | `scripts/*.ps1`, workflow, PROJECT_STATUS, README | CI windows-latest |
 | 2026-12-10 | Perbaikan deteksi lock DuckDB di Windows (temuan W5); CI Windows + Linux | `app/db/connection.py`, tests, `.github/workflows/backend-tests.yml`, `scripts/diagnose_lock.py` | 76 lulus (Linux), semua lulus (windows-latest) |
 | 2026-12-10 | Referensi OCR diganti ke `convert.py` v4; ADR-11 diperbarui | `docs/references/OCR_REFERENCE_CONVERT_PY.md` (branch `docs/ocr-reference`), ARCHITECTURE, ENVIRONMENT | – |
