@@ -29,8 +29,31 @@ Ketentuan yang ditegaskan user:
 - `document_id` tidak boleh mengandung informasi pasien maupun nomor SEP.
 - **Tidak ada pemrosesan berulang tanpa kebutuhan:** dokumen dengan SHA-256 yang sudah berstatus `done` pada pengaturan ekstraksi yang sama dilewati saat membuat job. Proses ulang hanya terjadi bila diminta eksplisit (`force`) atau pengaturan ekstraksi berubah (`revision` naik).
 
-### 1.3 ID lain
-`job_id`, `source_id`, `report_id`: juga UUIDv7. Kunci primer internal SQLite boleh integer, tetapi **hanya UUID yang keluar dari API**.
+### 1.3 Aturan konsistensi identitas & lokasi (catatan reviewer M1)
+Aturan ini mengikat implementasi M3 (scan) dan M4 (pemrosesan), dan akan diuji di sana.
+
+**a. UUIDv7 dan SHA-256 selalu konsisten**
+- Tabel `documents` memiliki `UNIQUE(sha256)` dan `UNIQUE(document_id)`. Satu SHA-256 tidak mungkin memiliki dua `document_id`, dijamin oleh database dan bukan hanya oleh kode.
+- Pendaftaran memakai *get-or-create* dalam satu transaksi di proses utama (single writer, ADR-05): cari berdasarkan `sha256`; jika ada, pakai `document_id` itu; jika tidak, buat UUIDv7 baru. Konflik `UNIQUE` (mis. dua scan bersamaan) diselesaikan dengan membaca ulang baris yang sudah ada, bukan membuat ID kedua.
+- `document_id` dibuat **hanya** dari generator UUIDv7, tidak pernah diturunkan dari SHA-256, nama file, atau nomor SEP.
+
+**b. Satu `document_id`, banyak `document_location`**
+- Konten identik di beberapa folder/nama file = satu dokumen dengan beberapa baris `document_locations` (`UNIQUE(source_id, relative_path)`).
+- Pemrosesan (OCR/Markdown) dilakukan **sekali per `document_id`**, berapa pun lokasinya. Job dibuat per dokumen, bukan per lokasi.
+
+**c. File sumber berubah → identitas baru**
+- Saat scan ulang, lokasi yang `size` atau `mtime`-nya berubah di-hash ulang. Jika SHA-256 berbeda, lokasi tersebut dipindahkan ke `document_id` baru (atau yang sudah ada bila konten baru itu pernah terdaftar). Dokumen lama tetap ada beserta hasilnya, dan dapat ditautkan lewat `supersedes`.
+- Optimasi: jika `size` dan `mtime` sebuah lokasi tidak berubah, hash lama dipakai ulang agar scan ulang ribuan file tetap cepat. Pengguna dapat memaksa hash ulang penuh.
+- Proteksi saat pemrosesan: worker memverifikasi SHA-256 file sebelum memproses. Jika berbeda dari yang terdaftar, item dihentikan dengan status `SOURCE_CHANGED` dan lokasi ditandai untuk scan ulang. Teks dari konten berbeda tidak pernah tersimpan di bawah `document_id` lama.
+
+**d. File sumber dipindah atau dihapus**
+- Hasil disimpan di `data/documents/<document_id>/`, terpisah dari lokasi sumber. Memindah atau menghapus PDF sumber **tidak** menghapus atau merusak hasil.
+- Scan ulang menandai lokasi yang hilang `is_present = false` (tidak dihapus dari DB). Jika file yang sama ditemukan di tempat baru, lokasi baru ditambahkan ke `document_id` yang sama.
+- `GET /documents/{id}/file` mengembalikan `410 Gone` dengan code `SOURCE_MISSING` bila tidak ada lokasi yang masih ada; metadata dan Markdown tetap dapat diakses.
+- DPRS tidak pernah menghapus PDF sumber maupun hasil secara otomatis (lihat kebijakan retensi di Settings, nanti).
+
+### 1.4 ID lain
+`job_id`, `source_id`, `report_id`: juga UUIDv7. Kunci primer internal database boleh integer, tetapi **hanya UUID yang keluar dari API**.
 
 ## 2. Metadata dokumen
 Nama field `snake_case`, bahasa Inggris; nilai enum berupa kode stabil (label Bahasa Indonesia hanya di UI). Struktur yang sama dipakai di respons API dan frontmatter Markdown.

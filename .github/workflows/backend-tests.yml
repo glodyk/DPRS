@@ -1,0 +1,116 @@
+# Backend tests on real Windows and Linux runners (synthetic data only, no patient documents).
+# Failures and the lock diagnosis are also emitted as annotations so they are visible
+# in the PR "Checks" tab without opening the full log.
+name: backend-tests
+
+on:
+  push:
+    branches: [main, milestone-1-foundation]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install uv (per-user, no admin)
+        run: python -m pip install --user uv
+      - name: uv sync
+        run: python -m uv sync --frozen
+      - name: Lock diagnosis (raw DuckDB / OS errors)
+        run: python -m uv run python scripts/diagnose_lock.py --gha
+      - name: pytest (full)
+        run: python -m uv run pytest -q -rfEs --junitxml=junit.xml
+      - name: Lock tests repeated 10x
+        run: |
+          for i in $(seq 1 10); do
+            python -m uv run pytest -q tests/integration/test_database.py tests/unit/test_lock_classification.py -k "lock or cli or reopen" || exit 1
+          done
+      - name: Failures as annotations
+        if: failure()
+        run: python -m uv run python scripts/junit_annotations.py junit.xml
+
+  # The PowerShell scripts the user runs for acceptance tests W5, W5b, W10 and W12,
+  # executed in Windows PowerShell 5.1 exactly as documented in docs/PROJECT_STATUS.md.
+  windows-scripts:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Install uv, backend and frontend dependencies
+        run: |
+          python -m pip install uv
+          Push-Location backend; uv sync --frozen; Pop-Location
+          Push-Location frontend; npm.cmd ci; Pop-Location
+      - name: W5 check.ps1
+        run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
+      - name: W5b lock-tests.ps1
+        run: powershell -ExecutionPolicy Bypass -File scripts\lock-tests.ps1
+      - name: stop.ps1 regression tests (foreign processes, launcher child, backend, frontend)
+        run: powershell -ExecutionPolicy Bypass -File scripts\tests\stop.tests.ps1
+      - name: Database accessible after stop (W10/W11)
+        run: |
+          Push-Location backend; uv run python -m app.cli info; $code = $LASTEXITCODE; Pop-Location
+          if ($code -ne 0) { throw "app.cli info after stop: exit $code" }
+
+  # Same layout as the user's laptop: the venv is built on a uv-MANAGED Python
+  # (%APPDATA%\uv\python\...), so .venv\Scripts\python.exe is a launcher whose child
+  # interpreter (the process that listens on 8000) lives outside the repository.
+  windows-uv-managed-python:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    env:
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install uv and a uv-managed Python 3.13
+        run: |
+          python -m pip install uv
+          uv python install 3.13
+          Push-Location backend; uv sync --frozen; Pop-Location
+          Get-Content backend\.venv\pyvenv.cfg
+          $home_line = (Select-String -Path backend\.venv\pyvenv.cfg -Pattern '^home').Line
+          if ($home_line -notmatch 'uv\\python') { throw "venv is not on a uv-managed Python: $home_line" }
+      - name: Reproduce the W12 bug with the previous stop.ps1 (must FAIL)
+        run: |
+          git show 5d478c9:scripts/stop.ps1 | Set-Content -Encoding ASCII scripts\stop-previous.ps1
+          powershell -ExecutionPolicy Bypass -File scripts\tests\stop.tests.ps1 -SkipFrontend -StopScript scripts\stop-previous.ps1
+          $r = Get-Content "$env:TEMP\dprs-stop-tests.json" -Raw | ConvertFrom-Json
+          if ($r.'5' -notlike 'FAIL*') { throw "previous stop.ps1: case 5 (real backend) did not fail: bug not reproduced" }
+          Write-Host "Reproduced: previous stop.ps1 fails on uv-managed Python (expected)"
+          Remove-Item scripts\stop-previous.ps1
+          $global:LASTEXITCODE = 0   # the expected failure above must not fail this step
+      - name: stop.ps1 regression tests on uv-managed Python
+        run: powershell -ExecutionPolicy Bypass -File scripts\tests\stop.tests.ps1 -SkipFrontend
+      - name: W5b lock-tests.ps1 on uv-managed Python
+        run: powershell -ExecutionPolicy Bypass -File scripts\lock-tests.ps1 -Rounds 2

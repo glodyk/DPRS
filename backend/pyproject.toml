@@ -1,0 +1,43 @@
+[project]
+name = "dprs-backend"
+version = "0.1.0"
+description = "DPRS — Document Processing & Review System (backend)"
+readme = "../README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    # Pinned exactly (2.0 LTS): the same DuckDB version must run on every machine,
+    # because the database file format is tied to it. Change only via a documented upgrade
+    # (docs/DATABASE.md, "Upgrade DuckDB").
+    "duckdb==2.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "httpx2>=0.1",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
