@@ -31,7 +31,7 @@ function Assert-PortFree([int]$Port) {
     $busy = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
     if ($busy) {
         $procIds = ($busy | Select-Object -ExpandProperty OwningProcess -Unique) -join ", "
-        Write-Host "ERROR: port $Port sudah dipakai (PID $procIds). Jalankan scripts\stop.ps1 atau tutup proses tersebut." -ForegroundColor Red
+        Write-Host "ERROR: port $Port sudah dipakai (PID $procIds). Jika itu DPRS yang tertinggal, jalankan scripts\stop.ps1 (hanya menghentikan proses DPRS). Jika program lain, tutup program itu atau ubah port." -ForegroundColor Red
         exit 1
     }
 }

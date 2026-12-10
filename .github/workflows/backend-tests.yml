@@ -44,3 +44,61 @@ jobs:
       - name: Failures as annotations
         if: failure()
         run: python -m uv run python scripts/junit_annotations.py junit.xml
+
+  # The PowerShell scripts the user runs for acceptance tests W5, W5b, W10 and W12,
+  # executed in Windows PowerShell 5.1 exactly as documented in docs/PROJECT_STATUS.md.
+  windows-scripts:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Install uv, backend and frontend dependencies
+        run: |
+          python -m pip install uv
+          Push-Location backend; uv sync --frozen; Pop-Location
+          Push-Location frontend; npm.cmd ci; Pop-Location
+      - name: W5 check.ps1
+        run: powershell -ExecutionPolicy Bypass -File scripts\check.ps1
+      - name: W5b lock-tests.ps1
+        run: powershell -ExecutionPolicy Bypass -File scripts\lock-tests.ps1
+      - name: stop.ps1 leaves non-DPRS programs alone and stops DPRS
+        run: |
+          function Wait-Port([int]$Port, [bool]$Listening) {
+            for ($i = 0; $i -lt 120; $i++) {
+              $c = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+              if ([bool]$c -eq $Listening) { return }
+              Start-Sleep -Milliseconds 500
+            }
+            throw "port $Port listening=$(-not $Listening) after 60 s"
+          }
+          # 1. A foreign program on 8000 must survive.
+          $foreign = Start-Process python -ArgumentList '-m','http.server','8000','--bind','127.0.0.1' -PassThru
+          Wait-Port 8000 $true
+          powershell -ExecutionPolicy Bypass -File scripts\stop.ps1 -Ports 8000
+          if ($LASTEXITCODE -ne 3) { throw "expected exit 3 for foreign process, got $LASTEXITCODE" }
+          if ((Get-Process -Id $foreign.Id -ErrorAction SilentlyContinue) -eq $null) { throw "foreign process was killed" }
+          Write-Host "PASS foreign program on 8000 not killed"
+          Stop-Process -Id $foreign.Id -Force; Wait-Port 8000 $false
+          # 2. DPRS backend and frontend are stopped.
+          Start-Process uv -ArgumentList 'run','python','-m','app' -WorkingDirectory backend | Out-Null
+          $next = Join-Path (Resolve-Path frontend) 'node_modules\next\dist\bin\next'
+          Start-Process node -ArgumentList "`"$next`"",'dev','--hostname','127.0.0.1','--port','3000' -WorkingDirectory frontend | Out-Null
+          Wait-Port 8000 $true; Wait-Port 3000 $true
+          powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
+          if ($LASTEXITCODE -ne 0) { throw "stop.ps1 exit $LASTEXITCODE" }
+          Wait-Port 8000 $false; Wait-Port 3000 $false
+          Start-Sleep -Seconds 3
+          if (Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue) { throw "frontend restarted" }
+          Write-Host "PASS DPRS backend and frontend stopped"
+          # 3. Restart after stop: the database opens again (W10/W11).
+          Push-Location backend; uv run python -m app.cli info; $code = $LASTEXITCODE; Pop-Location
+          if ($code -ne 0) { throw "app.cli info after stop: exit $code" }
+          Write-Host "PASS database accessible after stop"
