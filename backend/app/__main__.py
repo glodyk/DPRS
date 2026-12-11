@@ -5,7 +5,7 @@ import sys
 import uvicorn
 
 from app.core.config import get_settings
-from app.db.connection import DatabaseLockedError, connect
+from app.db.connection import DatabaseError, connect
 
 
 def main() -> int:
@@ -15,7 +15,7 @@ def main() -> int:
         # Fail fast with a clear message if DPRS (or another tool) already holds the DB.
         try:
             connect(db_path, memory_limit="64MB", threads=1, read_only=True).close()
-        except DatabaseLockedError as exc:
+        except DatabaseError as exc:  # locked or unreadable; fixed text, no path (§6.2)
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2
     uvicorn.run("app.main:app", host=settings.host, port=settings.port, log_config=None)

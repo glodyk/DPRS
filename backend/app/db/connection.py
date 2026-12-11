@@ -15,7 +15,7 @@ import os
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import duckdb
 
@@ -107,9 +107,20 @@ def is_lock_error(exc: BaseException, path: Path, *, read_only: bool) -> bool:
 
 
 def lock_holder(exc: BaseException) -> str | None:
-    """The process DuckDB reports as holding the file, e.g. ``C:\\...\\python.exe (PID 42)``."""
+    """The program DuckDB reports as holding the file, e.g. ``python.exe (PID 42)``.
+
+    Only the program's file name and PID are kept: the full path can contain the user name
+    or other folders, and console/startup messages never show paths (ARCHITECTURE §6.2).
+    """
     match = _HOLDER_RE.search(str(exc))
-    return match.group("holder").strip() if match else None
+    if not match:
+        return None
+    holder = match.group("holder").strip()
+    pid = re.search(r"\(PID \d+\)$", holder)
+    program = holder[: pid.start()].strip() if pid else holder
+    # PureWindowsPath splits on both "\\" and "/", so it handles Linux and Windows paths.
+    name = PureWindowsPath(program).name or "proses lain"
+    return f"{name} {pid.group(0)}" if pid else name
 
 
 LOCKED_MESSAGE = (
@@ -144,11 +155,15 @@ def connect(
             holder = lock_holder(exc)
             detail = f" Dipegang oleh: {holder}." if holder else ""
             raise DatabaseLockedError(LOCKED_MESSAGE + detail) from exc
-        raise DatabaseOpenError(f"Database tidak dapat dibuka: {exc}") from exc
+        # The DuckDB/OS text may contain paths: only its class is shown (ARCHITECTURE §6.2).
+        raise DatabaseOpenError(
+            f"Database tidak dapat dibuka ({type(exc).__name__}). Periksa izin folder data "
+            "dan ruang disk; jalankan scripts/diagnose_lock.py untuk detail teknis."
+        ) from exc
     except duckdb.Error as exc:
         raise DatabaseOpenError(
             "Database tidak dapat dibuka. Bila file dibuat oleh versi DuckDB lain, pulihkan "
-            f"dari data/backups (lihat docs/DATABASE.md). Detail: {exc}"
+            f"dari data/backups (lihat docs/DATABASE.md). Jenis error: {type(exc).__name__}"
         ) from exc
 
 

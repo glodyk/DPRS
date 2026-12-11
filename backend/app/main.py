@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.api.access_log import AccessLogMiddleware
 from app.api.v1 import router as api_v1_router
 from app.core.config import API_VERSION, Settings, get_settings
 from app.core.errors import register_error_handlers
@@ -18,6 +19,7 @@ from app.core.storage import Storage
 from app.db import migrations
 from app.db.connection import Database
 from app.db.writer import DatabaseWriter
+from app.services.audit_key import AuditKeyService
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +48,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             writer.start()
             app.state.db = db
             app.state.writer = writer
+            audit_key = AuditKeyService(storage, db, writer)
+            try:
+                audit_key.ensure()
+            except Exception as exc:  # reported by /health; never blocks startup
+                logger.error("Audit key setup failed: %s", type(exc).__name__)
+            app.state.audit_key = audit_key
             logger.info(
                 "DPRS %s started (api %s), data dir: %s",
                 __version__,
@@ -76,6 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["*"],
     )
+    app.add_middleware(AccessLogMiddleware)  # outermost of ours: sees every response
     register_error_handlers(app)
     app.include_router(api_v1_router)
     return app

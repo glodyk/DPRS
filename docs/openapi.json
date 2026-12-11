@@ -1,6 +1,64 @@
 {
   "components": {
     "schemas": {
+      "AuditKeyHealth": {
+        "properties": {
+          "active_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Version of the active audit key (never the key itself)",
+            "title": "Active Version"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "AUDIT_KEY_MISSING",
+                  "AUDIT_KEY_MISMATCH",
+                  "AUDIT_KEY_PERMISSIONS"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the audit HMAC key is not ok; null when ok",
+            "title": "Code"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "AuditKeyHealth",
+        "type": "object"
+      },
       "DatabaseHealth": {
         "properties": {
           "detail": {
@@ -100,6 +158,9 @@
       },
       "HealthComponents": {
         "properties": {
+          "audit_key": {
+            "$ref": "#/components/schemas/AuditKeyHealth"
+          },
           "database": {
             "$ref": "#/components/schemas/DatabaseHealth"
           },
@@ -109,7 +170,8 @@
         },
         "required": [
           "database",
-          "tesseract"
+          "tesseract",
+          "audit_key"
         ],
         "title": "HealthComponents",
         "type": "object"

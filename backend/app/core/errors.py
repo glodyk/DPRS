@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 logger = logging.getLogger(__name__)
 
 PROBLEM_JSON = "application/problem+json"
+_PROBLEM_MEMBERS = frozenset({"type", "title", "status", "code", "detail"})
 
 
 class DPRSError(Exception):
@@ -24,6 +25,9 @@ class DPRSError(Exception):
     title: str = "Internal error"
 
     def __init__(self, detail: str | None = None, **extra: Any) -> None:
+        clash = _PROBLEM_MEMBERS & extra.keys()
+        if clash:  # would silently overwrite the RFC 9457 members of the response
+            raise ValueError(f"extra fields clash with problem members: {sorted(clash)}")
         super().__init__(detail or self.title)
         self.detail = detail
         self.extra = extra
@@ -45,6 +49,170 @@ class InvalidIdError(DPRSError):
     status = 400
     code = "INVALID_ID"
     title = "Invalid identifier"
+
+
+# M3 domain errors (M3_SPECIFICATION §7.5) ------------------------------------------------
+# Every ``detail`` is a fixed template and every extra field is an ID or a fixed code, so
+# no file name, path, patient identifier or raw OS/DuckDB message can reach a client
+# (ARCHITECTURE §6.2). Never pass ``str(exc)`` into these classes.
+
+SOURCE_PATH_REASONS = frozenset(
+    {"not_found", "not_directory", "not_readable", "not_absolute", "overlaps_existing"}
+)
+AUDIT_KEY_REASONS = frozenset({"missing", "mismatch"})
+
+
+class FacilityCodeExistsError(DPRSError):
+    status = 409
+    code = "FACILITY_CODE_EXISTS"
+    title = "Facility code already exists"
+
+    def __init__(self, facility_id: str) -> None:
+        super().__init__("A facility with this code already exists", facility_id=facility_id)
+
+
+class InvalidSubmissionLinkError(DPRSError):
+    status = 422
+    code = "INVALID_SUBMISSION_LINK"
+    title = "Invalid submission link"
+
+    def __init__(self) -> None:
+        super().__init__("The submission kind does not match the linked submissions")
+
+
+class SubmissionClosedError(DPRSError):
+    status = 409
+    code = "SUBMISSION_CLOSED"
+    title = "Submission is closed"
+
+    def __init__(self, submission_id: str) -> None:
+        super().__init__(
+            "The submission is closed and cannot be changed", submission_id=submission_id
+        )
+
+
+class ProfileRequiredError(DPRSError):
+    status = 409
+    code = "PROFILE_REQUIRED"
+    title = "Reviewer profile required"
+
+    def __init__(self) -> None:
+        super().__init__("Select an active reviewer profile first")
+
+
+class ProfileInactiveError(DPRSError):
+    status = 409
+    code = "PROFILE_INACTIVE"
+    title = "Reviewer profile is inactive"
+
+    def __init__(self, profile_id: str) -> None:
+        super().__init__("The reviewer profile is inactive", profile_id=profile_id)
+
+
+class StaleBasisError(DPRSError):
+    status = 409
+    code = "STALE_BASIS"
+    title = "Decision basis is out of date"
+
+    def __init__(self, current_assignment_id: str | None = None) -> None:
+        extra = {"current_assignment_id": current_assignment_id} if current_assignment_id else {}
+        super().__init__("The state this action is based on has changed", **extra)
+
+
+class DecisionInvalidError(DPRSError):
+    status = 422
+    code = "DECISION_INVALID"
+    title = "Invalid decision"
+
+    def __init__(self) -> None:
+        super().__init__("The action, target or value is not valid for this target")
+
+
+class SourcePathInvalidError(DPRSError):
+    status = 422
+    code = "SOURCE_PATH_INVALID"
+    title = "Source folder cannot be used"
+
+    def __init__(self, reason: str) -> None:
+        if reason not in SOURCE_PATH_REASONS:
+            raise ValueError(f"unknown SOURCE_PATH_INVALID reason {reason!r}")
+        super().__init__("Folder cannot be used", reason=reason)
+
+
+class SourceUnavailableError(DPRSError):
+    status = 409
+    code = "SOURCE_UNAVAILABLE"
+    title = "Source folder is not available"
+
+    def __init__(self, source_id: str) -> None:
+        super().__init__("The source folder cannot be accessed", source_id=source_id)
+
+
+class ScanNotCancellableError(DPRSError):
+    status = 409
+    code = "SCAN_NOT_CANCELLABLE"
+    title = "Scan cannot be cancelled"
+
+    def __init__(self, scan_id: str, scan_status: str) -> None:
+        super().__init__("The scan has already finished", scan_id=scan_id, scan_status=scan_status)
+
+
+class SourceMissingError(DPRSError):
+    status = 410
+    code = "SOURCE_MISSING"
+    title = "Source file is missing"
+
+    def __init__(self, document_id: str) -> None:
+        super().__init__("No present location holds this document", document_id=document_id)
+
+
+class SourceChangedError(DPRSError):
+    status = 409
+    code = "SOURCE_CHANGED"
+    title = "Source file has changed"
+
+    def __init__(self, location_id: str) -> None:
+        super().__init__(
+            "The file no longer matches the registered content", location_id=location_id
+        )
+
+
+class RangeNotSatisfiableError(DPRSError):
+    status = 416
+    code = "RANGE_NOT_SATISFIABLE"
+    title = "Range not satisfiable"
+
+    def __init__(self) -> None:
+        super().__init__("The requested range is outside the file")
+
+
+class AuditKeyUnavailableError(DPRSError):
+    status = 503
+    code = "AUDIT_KEY_UNAVAILABLE"
+    title = "Audit key is not available"
+
+    def __init__(self, reason: str) -> None:
+        if reason not in AUDIT_KEY_REASONS:
+            raise ValueError(f"unknown AUDIT_KEY_UNAVAILABLE reason {reason!r}")
+        super().__init__("Restore the audit key before making this change", reason=reason)
+
+
+M3_ERRORS: tuple[type[DPRSError], ...] = (
+    FacilityCodeExistsError,
+    InvalidSubmissionLinkError,
+    SubmissionClosedError,
+    ProfileRequiredError,
+    ProfileInactiveError,
+    StaleBasisError,
+    DecisionInvalidError,
+    SourcePathInvalidError,
+    SourceUnavailableError,
+    ScanNotCancellableError,
+    SourceMissingError,
+    SourceChangedError,
+    RangeNotSatisfiableError,
+    AuditKeyUnavailableError,
+)
 
 
 def problem(

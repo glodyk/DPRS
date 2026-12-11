@@ -12,7 +12,8 @@ from app.db import migrations
 from app.db.connection import DUCKDB_VERSION, Database
 from app.db.writer import DatabaseWriter
 from app.repositories import app_meta
-from app.schemas.system import DatabaseHealth, TesseractHealth
+from app.schemas.system import AuditKeyHealth, DatabaseHealth, TesseractHealth
+from app.services.audit_key import AuditKeyService
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,29 @@ def check_database(db: Database, writer: DatabaseWriter) -> DatabaseHealth:
         memory_limit=memory_limit,
         threads=threads,
         writer_running=writer.running,
+    )
+
+
+def check_audit_key(service: AuditKeyService | None) -> AuditKeyHealth:
+    """``degraded`` when the key is missing, does not match, or is readable by others.
+
+    The application keeps working (scans, reading); only actions that write HMACs are
+    refused while the key is unavailable (ARCHITECTURE §6.1, OQ-13).
+    """
+    if service is None:
+        return AuditKeyHealth(status="degraded", detail="Audit key not initialised")
+    try:
+        result = service.status()
+    except Exception as exc:  # health must report, not raise
+        logger.error("Audit key check failed: %s", type(exc).__name__)
+        return AuditKeyHealth(status="degraded", detail="Audit key could not be checked")
+    if result.state == "ok":
+        return AuditKeyHealth(status="ok", active_version=result.active_version)
+    return AuditKeyHealth(
+        status="degraded",
+        detail=result.detail,
+        code=result.health_code,
+        active_version=result.active_version,
     )
 
 

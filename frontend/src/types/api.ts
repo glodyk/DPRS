@@ -24,6 +24,13 @@ export interface TesseractHealth extends ComponentHealth {
   missing_languages: string[];
 }
 
+export type AuditKeyCode = "AUDIT_KEY_MISSING" | "AUDIT_KEY_MISMATCH" | "AUDIT_KEY_PERMISSIONS";
+
+export interface AuditKeyHealth extends ComponentHealth {
+  code: AuditKeyCode | null;
+  active_version: number | null;
+}
+
 export interface HealthResponse {
   status: HealthState;
   service: string;
@@ -33,6 +40,8 @@ export interface HealthResponse {
   components: {
     database: DatabaseHealth;
     tesseract: TesseractHealth;
+    /** From schema v2 (M3.2). Optional so an older backend is still understood. */
+    audit_key?: AuditKeyHealth;
   };
 }
 

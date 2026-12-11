@@ -37,6 +37,7 @@ function health(overrides: Partial<{ overall: HealthResponse["status"]; db: Heal
         required_languages: ["ind", "eng"],
         missing_languages: overrides.missing ?? [],
       },
+      audit_key: { status: "ok", detail: null, code: null, active_version: 1 },
     },
   };
 }
@@ -53,6 +54,26 @@ const info: SystemInfo = {
 const ready = (h: HealthResponse): SystemSnapshot => ({ kind: "ready", health: h, info, checkedAt });
 
 describe("system status mapping", () => {
+  it("explains a degraded audit key without showing the key", () => {
+    const h = health({ overall: "degraded" });
+    h.components.audit_key = {
+      status: "degraded",
+      detail: "Audit key file is missing",
+      code: "AUDIT_KEY_MISSING",
+      active_version: 1,
+    };
+    const ind = applicationIndicator(ready(h));
+    expect(ind.level).toBe("degraded");
+    expect(ind.details).toContain("Kunci audit tidak ditemukan; pulihkan dari backup kunci");
+  });
+
+  it("adds nothing when the audit key is ok or unknown (older backend)", () => {
+    expect(applicationIndicator(ready(health())).details.join(" ")).not.toContain("Kunci audit");
+    const old = health();
+    delete old.components.audit_key;
+    expect(applicationIndicator(ready(old)).level).toBe("ok");
+  });
+
   it("shows 'checking' before the first answer", () => {
     const s: SystemSnapshot = { kind: "loading" };
     for (const f of [applicationIndicator, databaseIndicator, ocrIndicator]) {

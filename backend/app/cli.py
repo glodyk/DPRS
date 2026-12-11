@@ -3,9 +3,13 @@
     uv run python -m app.cli info                      # versions, schema, instance_id
     uv run python -m app.cli snapshot [--format parquet]
     uv run python -m app.cli backup                    # plain file copy into data/backups
+    uv run python -m app.cli keys-backup <folder>      # copy the audit HMAC keys (separately!)
 
 While the backend runs, the database is locked; use the UI/API snapshot instead
-(POST /api/v1/system/snapshots).
+(POST /api/v1/system/snapshots). ``keys-backup`` also works while the backend runs.
+
+``backup`` and snapshots never contain the audit keys; ``keys-backup`` is the only command
+that copies them. Keep its output apart from database backups (docs/DATABASE.md §4).
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from app.db import migrations
 from app.db.connection import DUCKDB_VERSION, DatabaseError, connect
 from app.db.snapshot import create_snapshot
 from app.repositories import app_meta
+from app.services import key_backup
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,6 +37,8 @@ def main(argv: list[str] | None = None) -> int:
     snap = sub.add_parser("snapshot", help="Create a consistent snapshot")
     snap.add_argument("--format", choices=["duckdb", "parquet"], default="duckdb")
     sub.add_parser("backup", help="Copy the database file into data/backups")
+    keys = sub.add_parser("keys-backup", help="Copy all audit HMAC key versions to a folder")
+    keys.add_argument("folder", help="Existing folder OUTSIDE the DPRS data directory")
     args = parser.parse_args(argv)
 
     settings = get_settings()
@@ -40,6 +47,9 @@ def main(argv: list[str] | None = None) -> int:
         print("Database belum ada. Jalankan backend sekali untuk membuatnya.", file=sys.stderr)
         return 1
     storage.ensure_layout()
+
+    if args.command == "keys-backup":
+        return key_backup.run(settings, storage, args.folder)
 
     try:
         if args.command == "backup":

@@ -15,6 +15,8 @@ Layout::
         exports/
         temp/
         logs/
+        keys/               audit HMAC keys (ARCHITECTURE §6.1); never in DB, backups,
+                            snapshots or logs; access restricted to the running user
 """
 
 from __future__ import annotations
@@ -99,6 +101,16 @@ class Storage:
     @property
     def logs_dir(self) -> Path:
         return self.data_dir / "logs"
+
+    @property
+    def keys_dir(self) -> Path:
+        """Audit HMAC keys. Created and permission-restricted by ``app.services.audit_key``."""
+        return self.data_dir / "keys"
+
+    def audit_key_path(self, version: int) -> Path:
+        if version < 1:
+            raise ValueError("audit key versions start at 1")
+        return self.keys_dir / f"audit-hmac-v{version}.key"
 
     def ensure_layout(self) -> None:
         for directory in (

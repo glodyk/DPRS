@@ -63,7 +63,7 @@ def test_connection_settings_applied(db: Database) -> None:
 # Migrations -----------------------------------------------------------------------------
 def test_fresh_migration_and_instance_id(db: Database) -> None:
     with db.reader() as cur:
-        assert migrations.current_version(cur) == 1
+        assert migrations.current_version(cur) == LATEST
         tables = {
             r[0] for r in cur.execute("SELECT table_name FROM information_schema.tables").fetchall()
         }
@@ -80,20 +80,24 @@ def test_migrate_is_idempotent(db: Database, tmp_path: Path) -> None:
     assert not (tmp_path / "backups").exists() or not any((tmp_path / "backups").iterdir())
 
 
+LATEST = len(migrations.discover())
+NEXT = LATEST + 1
+
+
 def _with_extra(sql: str) -> list[Migration]:
-    return [*migrations.discover(), Migration(2, "extra", sql)]
+    return [*migrations.discover(), Migration(NEXT, "extra", sql)]
 
 
 def test_backup_taken_before_migrating_existing_data(db: Database, tmp_path: Path) -> None:
     applied = migrations.migrate(
         db, tmp_path / "backups", _with_extra("CREATE TABLE extra (id INTEGER);")
     )
-    assert applied == [2]
-    backups = list((tmp_path / "backups").glob("dprs-*-before-0002.duckdb"))
+    assert applied == [NEXT]
+    backups = list((tmp_path / "backups").glob(f"dprs-*-before-{NEXT:04d}.duckdb"))
     assert len(backups) == 1
     old = duckdb.connect(str(backups[0]), read_only=True)
-    try:  # the backup is the database exactly as it was before 0002
-        assert migrations.current_version(old) == 1
+    try:  # the backup is the database exactly as it was before the new migration
+        assert migrations.current_version(old) == LATEST
     finally:
         old.close()
 
@@ -103,7 +107,7 @@ def test_failed_migration_rolls_back(db: Database, tmp_path: Path) -> None:
     with pytest.raises(duckdb.Error):
         migrations.migrate(db, tmp_path / "backups", bad)
     with db.reader() as cur:
-        assert migrations.current_version(cur) == 1
+        assert migrations.current_version(cur) == LATEST
         names = {
             r[0] for r in cur.execute("SELECT table_name FROM information_schema.tables").fetchall()
         }
@@ -111,7 +115,8 @@ def test_failed_migration_rolls_back(db: Database, tmp_path: Path) -> None:
 
 
 def test_modified_migration_is_rejected(db: Database) -> None:
-    changed = [Migration(1, "initial", "-- edited\n" + migrations.discover()[0].sql)]
+    first, *rest = migrations.discover()
+    changed = [Migration(1, first.name, "-- edited\n" + first.sql), *rest]
     with db.reader() as cur, pytest.raises(MigrationError, match="checksum"):
         migrations.pending(cur, changed)
 
@@ -348,7 +353,7 @@ def test_cli_when_stopped_and_when_running(tmp_path: Path, settings: Settings) -
 
     db.close()
     info = _cli(data_dir, "info")
-    assert info.returncode == 0 and "schema_version : 1" in info.stdout
+    assert info.returncode == 0 and f"schema_version : {LATEST}" in info.stdout
     snap = _cli(data_dir, "snapshot")
     assert snap.returncode == 0, snap.stderr
     assert list((data_dir / "snapshots").glob("*/dprs-snapshot.duckdb"))

@@ -38,10 +38,9 @@ def test_duckdb_lock_messages_are_locks(msg: str, tmp_path: Path) -> None:
 
 
 def test_holder_is_extracted() -> None:
-    assert lock_holder(io(LINUX)) == "/usr/bin/python3.13 (PID 525)"
-    assert lock_holder(io(WINDOWS_EN)) == (
-        "C:\\hostedtoolcache\\windows\\Python\\3.13.17\\x64\\python.exe (PID 8596)"
-    )
+    # Only the program name and PID: the full path is never shown (ARCHITECTURE §6.2).
+    assert lock_holder(io(LINUX)) == "python3.13 (PID 525)"
+    assert lock_holder(io(WINDOWS_EN)) == "python.exe (PID 8596)"
     assert lock_holder(io(WINDOWS_ID_NO_HOLDER)) is None
 
 

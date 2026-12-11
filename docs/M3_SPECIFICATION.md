@@ -1,6 +1,6 @@
 # DPRS M3 — Spesifikasi Teknis Claim Submission & Document Input
 
-Status: **v0.2** (2026-12-11, direvisi setelah review PR #4). v0.1 (2026-12-10) direview user; keputusan open questions OQ-01…OQ-23, E-24, dan ADR-50 diterapkan di versi ini. Dokumen ini adalah acuan implementasi M3.2–M3.7 bersama ARCHITECTURE, DATABASE, API, dan DOCUMENT_STANDARD; bila berbeda, dokumen acuan tersebut yang berlaku dan perbedaannya dilaporkan.
+Status: **v0.2.2** (2026-12-11: v0.2 direvisi setelah review PR #4; v0.2.1 mencatat nama yang difinalkan saat M3.2; v0.2.2 FK setelah review PR #5). v0.1 (2026-12-10) direview user; keputusan open questions OQ-01…OQ-23, E-24, dan ADR-50 diterapkan di versi ini. Dokumen ini adalah acuan implementasi M3.2–M3.7 bersama ARCHITECTURE, DATABASE, API, dan DOCUMENT_STANDARD; bila berbeda, dokumen acuan tersebut yang berlaku dan perbedaannya dilaporkan.
 
 ## 1. Executive Summary
 
@@ -223,7 +223,7 @@ Semua ID bertipe `UUID` (UUIDv7 dari `new_id()`), waktu `TIMESTAMPTZ`, enum `VAR
 | `audit_key_versions` | `key_version` | – | UNIQUE(`fingerprint`) | Ya: `status`, `retired_at` |
 | `processing_runs` | `run_id` | – | – | Ya: `finished_at` |
 | `sources` | `source_id` | `submission_id` | index(`submission_id`) | Tidak |
-| `source_scans` | `scan_id` | `source_id`, `run_id` | index(`source_id`) | Ya: `status`, `started_at`, `finished_at`, `cancel_requested_at`, hitungan, `error_code` |
+| `source_scans` | `scan_id` | (`source_id`, `submission_id`) → `sources` (FK komposit), `run_id` | index(`source_id`) | Ya: `status`, `started_at`, `finished_at`, `cancel_requested_at`, hitungan, `error_code` |
 | `documents` | `document_id` | – | UNIQUE(`sha256`) | Tidak di M3 (kolom M5 diisi kemudian). Tanpa kolom `supersedes` (OQ-09) |
 | `document_locations` | `location_id` | `source_id`, `document_id`, `run_id` (wajib, run scan yang membuat baris) | index(`source_id`, `relative_path`), index(`document_id`), UNIQUE(`replaces_location_id`) | Ya, terbatas: `last_seen_at`, `is_present`, `mtime`. `document_id`, `source_id`, `relative_path`, `file_name`, `replaces_location_id`, `run_id` tetap |
 | `pages` | (`document_id`, `page_no`) | `document_id` | – | Tidak di M3 |
@@ -399,7 +399,7 @@ Tidak ada `GET /fs/browse` di M3 (OQ-05) dan tidak ada endpoint ubah status manu
 | `DECISION_INVALID` | 422 | Aksi/target/nilai tidak cocok, berkas tujuan di pengajuan lain | – |
 | `SOURCE_PATH_INVALID` | 422 | Path tidak ada, bukan folder, tidak dapat dibaca, relatif, tumpang tindih | "Folder cannot be used" + `reason` kode (`not_found`, `not_directory`, `not_readable`, `not_absolute`, `overlaps_existing`); path tidak digemakan |
 | `SOURCE_UNAVAILABLE` | 409 | Folder sumber tidak dapat diakses saat scan diminta | + `source_id` |
-| `SCAN_NOT_CANCELLABLE` | 409 | Scan sudah berstatus akhir selain `cancelled` | + `scan_id`, `status` |
+| `SCAN_NOT_CANCELLABLE` | 409 | Scan sudah berstatus akhir selain `cancelled` | + `scan_id`, `scan_status` (nama difinalkan di M3.2 agar tidak bertabrakan dengan `status` HTTP RFC 9457) |
 | `SOURCE_MISSING` | 410 | Tidak ada lokasi yang hadir untuk dokumen | + `document_id` |
 | `SOURCE_CHANGED` | 409 | Ukuran atau SHA-256 semua lokasi hadir berbeda dari konten terdaftar | + `location_id` |
 | `RANGE_NOT_SATISFIABLE` | 416 | Header `Range` di luar ukuran file | – |
@@ -695,5 +695,7 @@ Urutan teraman tetap M3.2 → M3.3 → M3.4 → M3.5 → M3.6 → M3.7. Skema da
 
 | Tanggal | Versi | Perubahan |
 | --- | --- | --- |
+| 2026-12-11 | v0.2.2 | Review PR #5 tanpa mengubah keputusan: FK komposit `source_scans` → `sources`; `replaces_location_id`/`replaces_assignment_id` tanpa FK self-reference karena snapshot DuckDB 2.0.1 gagal (DATABASE §2.15 spike 4), invarian tetap ditegakkan writer |
+| 2026-12-11 | v0.2.1 | Finalisasi saat implementasi M3.2 tanpa mengubah keputusan: `SCAN_NOT_CANCELLABLE` memakai field `scan_status`; nama kolom `audit_events.occurred_at`, `document_locations.mtime_ns`, `sources.root_path` (DATABASE §2.3); hasil spike DuckDB di DATABASE §2.15 (FK komposit penugasan dideklarasikan) |
 | 2026-12-11 | v0.2 | Keputusan OQ-01…OQ-23 (kecuali OQ-19) dan ADR-50 diterapkan: penugasan per pengajuan, rantai lokasi per path, `processing_runs` dan `source_scans`, status dan pembatalan scan, siklus status pengajuan, `PdfInspector` soft/hard timeout, verifikasi integritas PDF; acceptance criteria diubah (AC-01, 03, 06–08, 10–17, 19, 21, 23, 24, 26, 29, 31–35) dan ditambah (AC-39–AC-61, termasuk revisi review PR #4: penegakan invarian rantai, kapasitas `PdfInspector`, verifikasi integritas tanpa cache, pengiriman ganda, E-24); spesifikasi masuk repo sebagai `docs/M3_SPECIFICATION.md` |
 | 2026-12-10 | v0.1 | Analisis dan spesifikasi awal untuk review |
