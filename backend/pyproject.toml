@@ -13,6 +13,9 @@ dependencies = [
     # because the database file format is tied to it. Change only via a documented upgrade
     # (docs/DATABASE.md, "Upgrade DuckDB").
     "duckdb==2.0.1",
+    # IANA time zones for zoneinfo. Windows has no system tz database: without this,
+    # DuckDB cannot return TIMESTAMPTZ values to Python there (found by CI in M3.2).
+    "tzdata>=2025.2",
 ]
 
 [dependency-groups]

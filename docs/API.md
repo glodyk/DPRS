@@ -1,6 +1,6 @@
 # DPRS — API
 
-Status: DRAF v0.4 (rencana endpoint disesuaikan dengan ADR-40…50 dan roadmap sementara; endpoint M3 difinalkan setelah keputusan Tahap 1 M3, 2026-12-11; kontrak rinci M3 di `M3_SPECIFICATION.md` §7). Spesifikasi lengkap dihasilkan otomatis oleh FastAPI (`/api/v1/openapi.json`) dan disalin ke `docs/openapi.json` setiap milestone.
+Status: DRAF v0.5 (rencana endpoint disesuaikan dengan ADR-40…50 dan roadmap sementara; endpoint M3 difinalkan setelah keputusan Tahap 1 M3, 2026-12-11; kontrak rinci M3 di `M3_SPECIFICATION.md` §7). Spesifikasi lengkap dihasilkan otomatis oleh FastAPI (`/api/v1/openapi.json`) dan disalin ke `docs/openapi.json` setiap milestone.
 
 ## Konvensi
 - Prefix berversi: **`/api/v1`**. Perubahan yang merusak kompatibilitas → `/api/v2`; v1 dipertahankan selama masa transisi.
@@ -16,7 +16,7 @@ Status: DRAF v0.4 (rencana endpoint disesuaikan dengan ADR-40…50 dan roadmap s
 ## Endpoint per milestone
 | Milestone | Method & path | Fungsi |
 |---|---|---|
-| M1 ✅ | `GET /api/v1/health` | Status keseluruhan + komponen `database` (engine, versi DuckDB, versi skema, memory_limit, threads, writer_running) dan `tesseract` (versi, bahasa terpasang/kurang). `200` untuk `ok`/`degraded`, `503` bila database/writer gagal |
+| M1 ✅ | `GET /api/v1/health` | Status keseluruhan + komponen `database` (engine, versi DuckDB, versi skema, memory_limit, threads, writer_running), `tesseract` (versi, bahasa terpasang/kurang), dan sejak M3.2 `audit_key` (`status` `ok`/`degraded`, `code` `AUDIT_KEY_MISSING`/`AUDIT_KEY_MISMATCH`/`AUDIT_KEY_PERMISSIONS` atau null, `active_version`; tidak pernah isi kunci). `degraded` pada `audit_key` membuat status keseluruhan `degraded`. `200` untuk `ok`/`degraded`, `503` bila database/writer gagal |
 | M1 ✅ | `GET /api/v1/system/info` | `service: "dprs"`, `version`, `api_version`, `document_schema: "dprs.document/1"`, `instance_id`, `capabilities: [...]` |
 | M1 ✅ | `POST /api/v1/system/snapshots` | Snapshot konsisten database (`{"format": "duckdb"\|"parquet"}`) → `201` dengan `snapshot_id`, `location` relatif terhadap data dir, `files` |
 | M3 | `GET\|POST /api/v1/reviewer-profiles` · `PATCH /api/v1/reviewer-profiles/{id}` · `POST …/{id}/activate` · `POST …/{id}/deactivate` | Profil petugas lokal (ADR-46). Profil terpilih disimpan server-side (`settings`); `GET` mengembalikan `current_profile_id`. Ubah nama diaudit. Keputusan ditolak tanpa profil terpilih yang aktif |
@@ -41,7 +41,7 @@ Status: DRAF v0.4 (rencana endpoint disesuaikan dengan ADR-40…50 dan roadmap s
 | M3/M9 | `GET\|PUT /api/v1/settings` | Pengaturan |
 | M11 | `/api/v1/submissions/{submission_id}/admin-events` | BAST, BAKB, Tolak, Pengembalian |
 
-Aturan lintas endpoint: pesan error (`detail`) tidak memuat No. SEP, No. RM, No. Kartu, nama pasien, atau nama file (invarian 5); log akses mencatat templat path tanpa query string; matriks data per kanal di ARCHITECTURE §6.2; tidak ada field atau status yang bermakna persetujuan atau kelayakan pembayaran (invarian 2). Rancangan endpoint M4 dan seterusnya difinalkan di Tahap 1 milestone masing-masing.
+Aturan lintas endpoint: kelas error M3 tersedia sejak M3.2 di `app/core/errors.py` dengan `detail` templat tetap dan field tambahan berupa ID atau kode saja; `SCAN_NOT_CANCELLABLE` membawa `scan_id` dan `scan_status` (bukan `status`, karena `status` adalah kode HTTP pada RFC 9457); field tambahan yang bertabrakan dengan anggota problem ditolak saat error dibuat. Pesan error (`detail`) tidak memuat No. SEP, No. RM, No. Kartu, nama pasien, atau nama file (invarian 5); log akses mencatat templat path tanpa query string (diterapkan M3.2, ARCHITECTURE §6.2); matriks data per kanal di ARCHITECTURE §6.2; tidak ada field atau status yang bermakna persetujuan atau kelayakan pembayaran (invarian 2). Rancangan endpoint M4 dan seterusnya difinalkan di Tahap 1 milestone masing-masing.
 
 ## Endpoint dokumentasi (M1)
 - Swagger UI: `GET /api/v1/docs`
@@ -54,3 +54,4 @@ Aturan lintas endpoint: pesan error (`detail`) tidak memuat No. SEP, No. RM, No.
 | 2026-12-10 | DRAF v0.2 | Rencana endpoint M3–M11 mengikuti ADR-40…49 |
 | 2026-12-11 | DRAF v0.4 | Keputusan Tahap 1 M3: format URN problem mengikuti implementasi M1; `/fs/browse` tidak dibuat di M3; endpoint scan (`/scans`, pembatalan); profil terpilih server-side, ubah nama dan nonaktifkan profil; status pengajuan otomatis (tanpa endpoint ubah status); verifikasi integritas saat menyajikan PDF; kode error M3 lengkap; tanpa `Idempotency-Key` di M3; penugasan per pengajuan (ADR-50); setelah review PR #4: verifikasi integritas tanpa cache, sumber bersarang ditolak (`overlaps_existing`), perlindungan pengiriman ganda pengajuan |
 | 2026-12-10 | DRAF v0.3 | Review PR #3: istilah `submissions` vs `claims`, kode error domain, dasar keputusan (`basis`, `basis_run_id`), pengajuan tertutup, nama file per lokasi, log akses tanpa query string |
+| 2026-12-11 | DRAF v0.5 | M3.2: komponen health `audit_key`; kelas error M3 diterapkan; `SCAN_NOT_CANCELLABLE` memakai `scan_status`; log akses templat route diterapkan |

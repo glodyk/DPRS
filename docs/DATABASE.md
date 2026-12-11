@@ -1,6 +1,6 @@
 # DPRS — Database (DuckDB)
 
-Status: v0.5 (rancangan entitas pemeriksaan klaim, ADR-40…50; direvisi setelah review user 2026-12-10 dan keputusan Tahap 1 M3 2026-12-11) · Engine: **DuckDB 2.0.1 (LTS)**, dipatok tepat di `backend/pyproject.toml` (`duckdb==2.0.1`) dan `backend/uv.lock`.
+Status: v0.6 (entitas pemeriksaan klaim, ADR-40…50; tabel M3 **diterapkan** oleh migrasi 0002 di slice M3.2, 2026-12-11) · Engine: **DuckDB 2.0.1 (LTS)**, dipatok tepat di `backend/pyproject.toml` (`duckdb==2.0.1`) dan `backend/uv.lock`.
 Keputusan dan alasan: ADR-04, ADR-05, ADR-27…29 di `ARCHITECTURE.md`; evaluasi lengkap di `DUCKDB_EVALUATION.md`.
 
 ## 1. File dan pengaturan
@@ -26,7 +26,7 @@ Catatan DuckDB: foreign key **tidak** mendukung `ON DELETE CASCADE` (DPRS tidak 
 | `app_meta` | key/value fakta instalasi; `instance_id` (UUIDv7, dibuat sekali oleh migrasi 0001) |
 | `settings` | key, value `JSON`, updated_at (dipakai mulai M3: kunci `reviewer.current_profile_id` untuk profil terpilih; Settings lain M9) |
 
-Tabel M1 **tidak diubah** oleh rancangan di bawah (struktur tetap; M3 hanya menambah baris `settings`). Semua tabel lain adalah **rencana** dan baru dibuat lewat migrasi pada milestone yang memakainya (ADR-28). Nama kolom bersifat rancangan dan difinalkan di Tahap 1 milestone terkait.
+Tabel M1 **tidak diubah** oleh rancangan di bawah (struktur tetap; M3 hanya menambah baris `settings`; dibuktikan oleh `tests/integration/test_migration_0002.py`). Semua tabel lain adalah **rencana** dan baru dibuat lewat migrasi pada milestone yang memakainya (ADR-28). Nama kolom bersifat rancangan dan difinalkan di Tahap 1 milestone terkait.
 
 ### 2.2 Istilah dan model entitas (ADR-40…46)
 Istilah berikut dipakai sama di DATABASE, API, DOCUMENT_STANDARD, dan UI:
@@ -76,6 +76,14 @@ Aturan relasi:
 - `claims.service_type` diturunkan dari `claim_submissions.claim_type` (ADR-42); dugaan jenis lain disimpan sebagai temuan, bukan menimpa.
 
 ### 2.3 Fondasi yang wajib dibuat di M3
+**Diterapkan (M3.2, 2026-12-11)** oleh `backend/migrations/0002_claim_submission_foundation.sql`: 19 tabel di bawah, dengan PK, FK, UNIQUE, CHECK, dan index sesuai `M3_SPECIFICATION.md` §6.1. Nama kolom yang difinalkan saat implementasi:
+- `audit_events.occurred_at` menggantikan rancangan `at`, karena `at` adalah kata tercadang di DuckDB 2.0.1 (error parser).
+- `document_locations.mtime_ns` (BIGINT, nanodetik dari `os.stat`) menggantikan `mtime`, agar perbandingan waktu ubah persis tanpa pembulatan.
+- `sources.root_path` untuk path absolut lokal.
+- Tambahan stempel waktu `facilities.created_at`, `document_segments.created_at`.
+- CHECK tambahan: `document_segments` tepat satu dari `run_id`/`decision_id`; `episodes` `sep_status='none'` ⇔ `sep_number` null; `audit_events.action` harus berupa kode `xxx.yyy`; `documents.sha256` 64 hex huruf kecil; `audit_key_versions.fingerprint` 64 hex.
+- FK komposit (`claim_id`, `submission_id`) → `claims` **dideklarasikan**, setelah spike membuktikan perilakunya (§2.15).
+
 Fondasi M3 berarti **model data dan kontrak minimal** yang dibutuhkan agar M4–M9 dapat ditambahkan tanpa mengubah tabel inti. M3 tidak mengimplementasikan fungsi M4–M9 (impor rekap, ekstraksi, klasifikasi, validasi, konfirmasi berkas, laporan). Kolom yang baru dipakai milestone berikutnya boleh dibuat nullable di M3 atau ditambahkan lewat migrasi saat milestone itu, asalkan tidak mengubah arti kolom yang sudah ada.
 
 | Tabel | Kolom rancangan | Catatan |
@@ -85,7 +93,7 @@ Fondasi M3 berarti **model data dan kontrak minimal** yang dibutuhkan agar M4–
 | `submission_links` | `from_submission_id` (pengajuan baru), `to_submission_id` (pengajuan yang dirujuk), `kind` (`supplements`, `corrects`, `resubmits`), `created_at`, `decision_id` | Append-only. Satu pengajuan boleh punya lebih dari satu induk. PK (`from`, `to`, `kind`). Menautkan ke pengajuan `closed` diperbolehkan karena tidak mengubah pengajuan itu |
 | `sources` | `source_id` UUID, `submission_id`, path absolut lokal (tidak pernah keluar dari API), `label`, `registered_at` | |
 | `documents` | `document_id` UUID PK, `sha256` UNIQUE, `size_bytes`, `page_count` (null bila belum terbaca), `read_status` (`pending`, `ok`, `partial`, `failed`), `read_error_code`, `is_small_file`, `revision`, timestamps | **Hanya atribut konten.** Tidak ada `file_name`, path, `sep_number`, `hospital_id`, atau `service_type` (ADR-40, ADR-42). Di M3 `read_status` selalu `pending`; kegagalan membaca jumlah halaman dicatat di `read_error_code` (`not_pdf`, `pdf_encrypted`, `pdf_corrupt`, `pdf_timeout`, `pdf_not_inspected`; ARCHITECTURE §4.2). Rencana kolom `supersedes` diganti relasi lokasi `replaces_location_id` (§2.7) |
-| `document_locations` | `location_id` UUID, `document_id`, `source_id`, `relative_path`, `file_name` (nama file sebagaimana ditemukan), `size_bytes`, `mtime`, `first_seen_at`, `last_seen_at`, `is_present`, `hints` JSON (dugaan dari nama file/folder lokasi ini, masing-masing dengan `origin`), `replaces_location_id` (lokasi sebelumnya di path yang sama, null untuk yang pertama), `run_id` (wajib, FK → `processing_runs`: run scan yang membuat baris; tidak berubah); index(`source_id`, `relative_path`), index(`document_id`), UNIQUE(`replaces_location_id`) | Satu-satunya tempat nama file disimpan. Satu baris = satu **konten** pada satu path; isi yang berubah di path sama = baris baru (§2.7). Satu rantai dan satu lokasi terkini per path dijamin writer, bukan oleh UNIQUE saja (§2.7). `document_id`, `source_id`, `relative_path`, `file_name` tidak pernah diubah. DOCUMENT_STANDARD §1.3 |
+| `document_locations` | `location_id` UUID, `document_id`, `source_id`, `relative_path`, `file_name` (nama file sebagaimana ditemukan), `size_bytes`, `mtime_ns`, `first_seen_at`, `last_seen_at`, `is_present`, `hints` JSON (dugaan dari nama file/folder lokasi ini, masing-masing dengan `origin`), `replaces_location_id` (lokasi sebelumnya di path yang sama, null untuk yang pertama), `run_id` (wajib, FK → `processing_runs`: run scan yang membuat baris; tidak berubah); index(`source_id`, `relative_path`), index(`document_id`), UNIQUE(`replaces_location_id`) | Satu-satunya tempat nama file disimpan. Satu baris = satu **konten** pada satu path; isi yang berubah di path sama = baris baru (§2.7). Satu rantai dan satu lokasi terkini per path dijamin writer, bukan oleh UNIQUE saja (§2.7). `document_id`, `source_id`, `relative_path`, `file_name` tidak pernah diubah. DOCUMENT_STANDARD §1.3 |
 | `pages` (kerangka) | (`document_id`, `page_no`) PK; di M3 hanya baris per halaman dari `page_count` | Kolom ekstraksi diisi di M5 |
 | `document_segments` | `segment_id` UUID, `document_id`, `page_from`, `page_to`, `doc_type` (null = belum diklasifikasi), `origin` (`m3_whole_file`, `classifier`, `manual`), `run_id` (bila mesin) atau `decision_id` (bila petugas), `is_current` | M3: satu segmen per file, `origin=m3_whole_file` (invarian 6) |
 | `episodes` | `episode_id` UUID, `sep_number` (nullable), `sep_status` (`none`, `hint`, `confirmed`), `sep_origin` (`file_name`, `folder_name`, `content`, `recap`, `manual`), `created_at` | Nomor SEP dari nama file atau OCR yang belum dikonfirmasi berstatus `hint`. Aturan deduplikasi §2.9 |
@@ -95,7 +103,7 @@ Fondasi M3 berarti **model data dan kontrak minimal** yang dibutuhkan agar M4–
 | `reviewer_profiles` | `profile_id` UUID, `display_name`, `is_active`, `created_at` | Tidak dihapus bila pernah dipakai (ADR-46). `display_name` boleh diubah (diaudit: kunci field tanpa nilai; keputusan tetap menyimpan nama saat itu). Profil terpilih disimpan server-side di `settings` (`reviewer.current_profile_id`); menonaktifkan profil terpilih mengosongkan pilihan |
 | `review_decisions` | `decision_id` UUID, `target_type`, `target_id`, `action` (`confirm`, `override`, `mark_na`, `assign`, `split`, `merge`), `system_value` JSON, `decided_value` JSON, `basis_run_id`, `reason`, `profile_id`, `profile_name_at_decision`, `submission_id`, `decided_at`, `supersedes`, `bulk_action_id` | Append-only (ADR-44). Dasar keputusan §2.11 |
 | `decision_basis` | `decision_id`, `basis_type` (`finding`, `assignment`, `segment`, `field`, `episode`), `basis_id`, `run_id` | Append-only. Daftar temuan/fakta versi tertentu yang dilihat petugas saat memutuskan |
-| `audit_events` | `event_id` UUID, `at`, `actor_type` (`reviewer`, `system`), `actor_ref` (profil atau komponen@versi), `action`, `entity_type`, `entity_id`, `submission_id`, `status_before`, `status_after`, `field_key`, `value_hmac_before`, `value_hmac_after`, `hmac_key_version`, `decision_id`, `run_id`, `bulk_action_id` | Tanpa nilai identitas dan tanpa nama file (ADR-45, §2.12) |
+| `audit_events` | `event_id` UUID, `occurred_at`, `actor_type` (`reviewer`, `system`), `actor_ref` (profil atau komponen@versi), `action`, `entity_type`, `entity_id`, `submission_id`, `status_before`, `status_after`, `field_key`, `value_hmac_before`, `value_hmac_after`, `hmac_key_version`, `decision_id`, `run_id`, `bulk_action_id` | Tanpa nilai identitas dan tanpa nama file (ADR-45, §2.12) |
 | `audit_key_versions` | `key_version` INTEGER, `fingerprint` (HMAC-SHA256 kunci atas konstanta tetap; bukan kunci), `status` (`active`, `retired`, `lost`), `created_at`, `retired_at` | Kunci sendiri **tidak** di database (ARCHITECTURE §6.1) |
 | `processing_runs` | `run_id` UUID, `component` (M3: `m3_scanner`), `component_version`, `rule_set_ids` (null di M3), `settings` JSON (M3: versi pola dugaan nama file/folder, batas scan, mode dan batas waktu `PdfInspector`), `started_at`, `finished_at` | **Dimajukan dari M5** (keputusan OQ-02, 2026-12-11) dengan kolom yang sama; M5 memakainya tanpa migrasi ulang. Semua `run_id` di M3 (segmen, penugasan mesin, lokasi) merujuk tabel ini |
 | `source_scans` | `scan_id` UUID, `source_id`, `submission_id`, `run_id`, `status` (§2.13), `full_rehash`, `requested_at`, `started_at`, `finished_at`, `cancel_requested_at`, `files_seen`, `documents_new`, `documents_reused`, `locations_new`, `locations_changed`, `locations_missing`, `files_unreadable`, `files_skipped`, `error_code` | Baru (keputusan OQ-01). Tanpa path dan nama file. Satu `processing_runs` per scan |
@@ -122,10 +130,12 @@ Yang **dipakai** fungsi M3 dari tabel di atas: pengajuan dan relasinya, sumber, 
 
 ### 2.5 Aturan penulisan
 - **Append-only** untuk `review_decisions`, `decision_basis`, `audit_events`, `segment_assignments`, `submission_links`, `episode_links`: repository hanya menyediakan insert.
-- **Tidak dihapus, kolom identitas tetap** untuk `claim_submissions`, `sources`, `documents`, `document_locations`, `episodes`, `claims`, `document_segments`, `processing_runs`, `source_scans`. Kolom yang boleh di-update dibatasi (mis. `document_locations`: hanya `last_seen_at`, `is_present`, `mtime`; `source_scans`: status, waktu, hitungan, `error_code`; `claim_submissions`: status, penutupan) dan tidak diberi index. Tidak ada `DELETE` atas tabel M3. DuckDB tidak memiliki trigger, sehingga larangan update/delete ditegakkan di lapisan repository dan diuji (test memastikan tidak ada jalur update/delete).
+- **Tidak dihapus, kolom identitas tetap** untuk `claim_submissions`, `sources`, `documents`, `document_locations`, `episodes`, `claims`, `document_segments`, `processing_runs`, `source_scans`. Kolom yang boleh di-update dibatasi (mis. `document_locations`: hanya `last_seen_at`, `is_present`, `mtime_ns`; `source_scans`: status, waktu, hitungan, `error_code`; `claim_submissions`: status, penutupan) dan tidak diberi index. Tidak ada `DELETE` atas tabel M3. DuckDB tidak memiliki trigger, sehingga larangan update/delete ditegakkan di lapisan repository dan diuji (test memastikan tidak ada jalur update/delete).
 - **Temuan dan fakta berversi:** perhitungan ulang menulis baris baru dengan `run_id` baru dan menandai yang lama `is_current=false`. Baris lama tidak dihapus.
 - **Pengajuan `closed`:** lihat §2.8.
 - Semua tulis tetap lewat `DatabaseWriter` (ADR-05).
+- **Penerapan (M3.2).** Daftar tabel append-only dan kolom yang boleh di-update ada di `backend/app/repositories/m3_write_rules.py` (sumber tunggal; mengubahnya berarti mengubah bagian ini). Fungsi repository yang menulis diberi dekorator `@writer_only` dan menolak berjalan di luar tugas `DatabaseWriter` (`WriteOutsideWriterError`). `tests/unit/test_write_rules.py` memindai semua string SQL di `backend/app/` dan gagal bila ada `DELETE`/`TRUNCATE`/`DROP` atas tabel M3, `UPDATE` (termasuk upsert) atas tabel append-only, `UPDATE` kolom di luar daftar (mis. `document_locations.document_id`), SQL tulis tabel M3 di luar modul repository pemiliknya atau di luar fungsi `@writer_only`, nama tabel yang diformat ke SQL, pemanggilan fungsi tulis repository di luar tugas writer, atau `DPRSError` yang dibentuk dari teks exception. Test negatif membuktikan setiap aturan benar-benar menolak (AC-32).
+- Repository M3.2: `audit.py` (`audit_events`, `audit_key_versions`), `locations.py` (rantai lokasi per path, §2.7), `assignments.py` (rantai penugasan per pasangan, §2.10). Repository tabel lain dibuat bersama slice yang memakainya (M3.3–M3.6) dan harus didaftarkan sebagai pemilik di `m3_write_rules.OWNERS`.
 
 ### 2.6 Status turunan (ADR-44)
 | Dimensi | Sumber | Nilai |
@@ -152,7 +162,7 @@ Kolom `external_ref` untuk DESKON **belum** dibuat; ditambahkan lewat migrasi sa
     3. Baris awal hanya dibuat bila path itu belum memiliki baris sama sekali.
     4. Baris pengganti wajib merujuk kepala rantai terkini dengan `source_id` dan `relative_path` yang sama; bila tidak, tugas batch dibatalkan dan dicatat sebagai kegagalan batch (scan `completed_with_errors`).
     5. UNIQUE(`replaces_location_id`) sebagai pengaman terakhir.
-- **File hilang lalu muncul kembali dengan konten yang sama** di path yang sama: baris terkini (kepala rantai) diaktifkan kembali (`is_present=true`, `last_seen_at`, `mtime`), tanpa baris baru.
+- **File hilang lalu muncul kembali dengan konten yang sama** di path yang sama: baris terkini (kepala rantai) diaktifkan kembali (`is_present=true`, `last_seen_at`, `mtime_ns`), tanpa baris baru.
 - **File muncul dengan konten berbeda** (setelah hilang atau tanpa hilang): baris baru untuk konten baru dengan `replaces_location_id` = kepala rantai; kepala lama `is_present=false`. Bila konten itu sama dengan konten yang pernah ada lebih awal di rantai (A → B → A), tetap baris baru yang merujuk kepala terkini, sehingga urutan kejadian terjaga.
 - `run_id` lokasi = run scan (`processing_runs`, satu per `source_scans`) yang **membuat** baris itu; tidak berubah. Scan berikutnya yang memperbarui `last_seen_at`/`is_present` tercatat lewat hitungan `source_scans` dan audit event scan, bukan lewat kolom per baris.
 - Test: dua pembuatan awal untuk path yang sama (dalam satu batch, dua batch, dan dua scan) menghasilkan satu baris awal; file hilang lalu muncul dengan konten sama mengaktifkan kembali baris yang sama; file muncul dengan konten berbeda membuat baris pengganti; pemeriksaan invarian `count(kepala rantai) = 1` per path.
@@ -248,6 +258,17 @@ Aturan pembatalan dan penghentian:
 
 `draft` tetap ada di enum untuk penggunaan berikutnya tetapi tidak pernah dipakai di M3. Tidak ada endpoint untuk mengubah status secara manual selain penutupan. Setiap perubahan status ditulis sebagai audit event dengan `status_before`/`status_after`.
 
+### 2.15 Spike DuckDB 2.0.1 untuk skema M3 (M3.2, 2026-12-11)
+Eksperimen terisolasi pada file DuckDB sementara, dijalankan ulang di setiap CI (Ubuntu dan Windows) oleh `backend/tests/integration/test_duckdb_spikes.py`. Versi: DuckDB **2.0.1** (Python).
+
+| Spike | SQL inti | Hasil aktual | Implikasi desain |
+|---|---|---|---|
+| 1. `UPDATE` kolom tanpa index | Tabel dengan PK, FK, UNIQUE(`replaces_location_id`) dan index(`source_id`, `relative_path`); `UPDATE loc SET is_present=…, last_seen_at=…, mtime_ns=…`; dua kali pada baris yang sama dalam satu transaksi, lalu `INSERT` baris pengganti yang merujuknya; `UPDATE` massal 5.000 baris; `UPDATE` kolom non-kunci tabel induk FK (`claim_submissions.status`, `processing_runs.finished_at`) sebelum dan sesudah `INSERT` anak dalam transaksi yang sama | Semua berhasil; data utuh setelah `CHECKPOINT` dan buka ulang; pembaca dengan transaksi terbuka tetap melihat snapshot lamanya | Kolom yang dapat berubah (§2.5) aman di-update selama tidak ber-index dan tidak menjadi FK/UNIQUE. Migrasi 0002 menjaga aturan itu (diuji `test_updatable_columns_have_no_index_unique_or_fk`) |
+| 2. UNIQUE dengan banyak `NULL` | `replaces UUID UNIQUE`; 1.000 baris `NULL`; pengganti kedua untuk baris yang sama; UNIQUE(x, y) dengan (1, NULL) dua kali | 1.000 `NULL` diterima; pengganti kedua ditolak `ConstraintException` (juga di dalam transaksi dan setelah buka ulang); dua baris awal (`NULL`) untuk pasangan yang sama **diterima**; (1, NULL) dua kali diterima | UNIQUE(`replaces_*`) hanya mencegah percabangan, tidak mencegah baris awal ganda. Satu penugasan aktif dan satu lokasi terkini **harus** dijamin writer (§2.7, §2.10); sudah diterapkan di `assignments.py`/`locations.py` dan diuji |
+| 3. FK komposit dengan kolom nullable | `FOREIGN KEY (claim_id, submission_id) REFERENCES claims (claim_id, submission_id)` dengan UNIQUE(`claim_id`, `submission_id`) di `claims` | `claim_id` NULL diterima; berkas di pengajuan yang sama diterima; berkas pengajuan lain dan berkas yang tidak ada ditolak; berkas dan penugasan dalam satu transaksi berhasil; `DELETE` berkas yang dirujuk ditolak; perilaku sama setelah buka ulang | FK komposit dideklarasikan di `segment_assignments` sebagai pengaman database untuk ADR-50, di samping pemeriksaan writer (`DECISION_INVALID`) |
+
+Tidak ada hasil spike yang mengharuskan perubahan rancangan.
+
 ## 3. Migrasi
 - File: `backend/migrations/NNNN_nama.sql` (berurutan tanpa celah). Runner: `app/db/migrations.py`.
 - Saat backend start: migrasi yang belum diterapkan dijalankan **satu transaksi per file** (DDL DuckDB transaksional), beserta hook Python bila ada (mis. `instance_id`), lalu dicatat di `schema_migrations`.
@@ -255,6 +276,8 @@ Aturan pembatalan dan penghentian:
 - Pengaman: checksum file migrasi yang sudah diterapkan harus sama (migrasi lama tidak boleh diedit); DB dengan versi skema lebih baru dari kode ditolak; migrasi gagal di-rollback seluruhnya.
 - Mengubah tipe kolom ber-index: dalam satu migrasi `CREATE TABLE x_new …; INSERT INTO x_new SELECT …; DROP TABLE x; ALTER TABLE x_new RENAME TO x;` lalu buat ulang index.
 - Test wajib untuk setiap migrasi baru: DB kosong → terbaru; DB versi sebelumnya (dengan data) → terbaru tanpa kehilangan data; idempoten.
+- **0002 `claim_submission_foundation` (M3.2):** 19 tabel M3, tanpa hook Python (kunci audit dibuat saat startup, bukan di migrasi). DB M1 yang sudah berisi skema otomatis di-backup ke `before-0002`. Diuji: DB kosong → v2; DB M1 berisi data → v2 dengan `instance_id`, `settings`, dan struktur tabel M1 tetap; idempoten (juga setelah restart); 0002 gagal di tengah → rollback ke v1 tanpa satu pun tabel M3; checksum 0002 diubah → ditolak; DB versi lebih baru → ditolak; constraint (34 kasus negatif dan satu baris valid per tabel).
+- **Catatan selama review PR:** file 0002 masih dapat berubah sampai PR M3.2 di-merge. Jangan menjalankan branch ini pada database berisi data kerja; bila sempat, pulihkan `data/backups/dprs-*-before-0002.duckdb` sebelum memakai versi yang di-merge (checksum berbeda akan ditolak).
 
 ## 4. Backup dan snapshot
 | Kebutuhan | Cara | Kapan |
@@ -263,6 +286,7 @@ Aturan pembatalan dan penghentian:
 | Analisis saat DPRS **mati** | Buka `data/dprs.duckdb` langsung (sebaiknya read-only), atau `uv run python -m app.cli snapshot [--format parquet]` | Setelah backend berhenti normal |
 | Backup manual | `uv run python -m app.cli backup` → `data/backups/dprs-<waktu>-manual.duckdb` | Backend mati |
 | Backup sebelum migrasi | Otomatis | Saat start dengan migrasi baru |
+| Backup kunci audit (M3.2) | `uv run python -m app.cli keys-backup <folder>` → `<folder>/dprs-audit-keys-<waktu>/` berisi semua `audit-hmac-v<N>.key` + `manifest.json` (versi dan sidik, tanpa isi kunci). Folder tujuan wajib absolut, sudah ada, dapat ditulisi, dan **di luar** `DPRS_DATA_DIR`. Prosedur restore: ARCHITECTURE §6.1 | Setelah start pertama M3 dan setelah rotasi; boleh saat backend berjalan (tanpa pencocokan ke DB) |
 
 Hasil snapshot: `data/snapshots/<id>/dprs-snapshot.duckdb` (buka dengan **DuckDB 2.0.x**) atau `data/snapshots/<id>/parquet/` (Parquet + `schema.sql` + `load.sql`, dapat dibaca DuckDB versi apa pun, pandas, Power BI), plus `manifest.json` (waktu, versi DuckDB, versi skema). Snapshot tidak pernah diubah oleh DPRS. Kunci HMAC audit (`data/keys/`, mulai M3) **tidak** ikut snapshot maupun backup database; backup kunci dilakukan terpisah sesuai ARCHITECTURE §6.1 (ADR-45). Hapus snapshot lama secara manual bila tidak diperlukan; snapshot berisi data pasien.
 
@@ -298,5 +322,6 @@ Memulihkan backup: hentikan DPRS → ganti nama `data/dprs.duckdb` (simpan sebag
 |---|---|---|
 | 2026-12-09 | v0.2 | DuckDB menggantikan SQLite; migrasi, backup, snapshot |
 | 2026-12-10 | v0.3 | Entitas pemeriksaan klaim (ADR-40…49): pengajuan, lima unit, keputusan, audit |
+| 2026-12-11 | v0.6 | M3.2: tabel M3 diterapkan oleh migrasi 0002 (§2.3, §3); nama kolom final (`occurred_at`, `mtime_ns`, `root_path`); FK komposit penugasan dideklarasikan; aturan tulis diterapkan di `m3_write_rules.py` + `@writer_only` + test statis (§2.5); hasil spike DuckDB (§2.15); backup kunci audit (§4) |
 | 2026-12-11 | v0.5 | Keputusan Tahap 1 M3: ADR-50, `segment_assignments.submission_id` wajib dan penugasan aktif per (`segment_id`, `submission_id`) dengan UNIQUE(`replaces_assignment_id`) (§2.10); riwayat lokasi per path lewat baris baru + `replaces_location_id`, `documents.supersedes` dihapus dari rancangan (§2.7); `processing_runs` dimajukan ke M3; `source_scans` dengan status dan pembatalan (§2.13); siklus status pengajuan (§2.14); `sep_origin` mencakup `folder_name`; `read_error_code` M3; profil terpilih di `settings`; setelah review PR #4: penegakan satu penugasan aktif per pasangan dan satu rantai lokasi per path oleh writer (periksa dan tulis dalam satu transaksi, baris awal tunggal, pengganti merujuk kepala rantai) beserta test negatif; `run_id` lokasi wajib |
 | 2026-12-10 | v0.4 | Revisi setelah review PR #3: `file_name` dan dugaan pindah ke `document_locations` (§2.7); istilah pengajuan vs berkas klaim (§2.2); pengajuan `closed` (§2.8); episode tanpa SEP tidak dideduplikasi otomatis, `episode_links` (§2.9); `segment_assignments` tanpa update (`replaces_assignment_id`) dan relasinya dengan keputusan dan audit (§2.10); `basis_run_id` + `decision_basis` (§2.11); `audit_key_versions`; batas fondasi M3 (§2.3) |

@@ -6,7 +6,7 @@ Status: ditetapkan user 2026-12-09. Mengikat semua milestone.
 DPRS harus dapat dipasang dan dijalankan oleh pengguna Windows **tanpa akses Administrator**.
 - Python: dipasang per-user oleh `uv` (`uv python install 3.13` / otomatis saat `uv sync`), di folder profil pengguna.
 - Dependensi Python: di `backend/.venv` (lokal proyek). Dependensi Node: di `frontend/node_modules`.
-- Data runtime: di `DPRS_DATA_DIR` (default `data/` di folder proyek).
+- Data runtime: di `DPRS_DATA_DIR` (default `data/` di folder proyek). Mulai M3.2 termasuk `keys/` (kunci audit, izin hanya untuk akun user; ARCHITECTURE §6.1). Tidak ada variabel `.env` baru di M3.2.
 - Tidak ada service Windows, tidak ada registri, tidak ada port di bawah 1024, tidak ada aturan firewall (hanya `127.0.0.1`).
 
 ## 2. Tesseract: memakai instalasi yang sudah ada
@@ -60,3 +60,4 @@ Hasil: ADR baru yang menetapkan **engine utama** dan, bila perlu, **fallback** (
 | Node.js | ≥ 22 LTS | README |
 | Tesseract | 5.x (yang sudah terpasang) | Health check melaporkan versi |
 | DuckDB | **tepat 2.0.1** (LTS) | `backend/pyproject.toml` + `backend/uv.lock`; dipasang ke `.venv` DPRS tanpa Admin (wheel `abi3 win_amd64`) |
+| tzdata | ≥ 2025.2 (M3.2) | `backend/pyproject.toml` + `backend/uv.lock`; paket Python murni di `.venv`. Wajib di Windows: Windows tidak punya basis data zona waktu IANA, sehingga tanpa paket ini DuckDB tidak dapat mengembalikan nilai `TIMESTAMPTZ` ke Python (ditemukan CI `windows-latest`). Tidak mengubah zona waktu sistem |
