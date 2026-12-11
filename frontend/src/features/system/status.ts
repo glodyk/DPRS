@@ -1,6 +1,6 @@
 // Pure mapping from API results to what the header and pages show. No React, no fetch:
 // unit-tested in status.test.ts. An unknown state is never shown as "ok".
-import type { HealthResponse, HealthState, SystemInfo } from "@/types/api";
+import type { AuditKeyCode, HealthResponse, HealthState, SystemInfo } from "@/types/api";
 
 export type SystemSnapshot =
   | { kind: "loading" }
@@ -35,6 +35,12 @@ function unreachableText(reason: "timeout" | "network"): string {
     : "Backend tidak dapat dihubungi";
 }
 
+const AUDIT_KEY_TEXT: Record<AuditKeyCode, string> = {
+  AUDIT_KEY_MISSING: "Kunci audit tidak ditemukan; pulihkan dari backup kunci",
+  AUDIT_KEY_MISMATCH: "Kunci audit tidak cocok dengan database; pulihkan kunci yang benar",
+  AUDIT_KEY_PERMISSIONS: "Akses file kunci audit terlalu longgar",
+};
+
 /** Application = the DPRS backend service as a whole (overall /health status). */
 export function applicationIndicator(s: SystemSnapshot): Indicator {
   switch (s.kind) {
@@ -48,6 +54,10 @@ export function applicationIndicator(s: SystemSnapshot): Indicator {
       const { health, info } = s;
       const details = [`Backend ${health.version} · API ${health.api_version}`];
       if (info) details.push(`Skema dokumen ${info.document_schema}`);
+      const key = health.components.audit_key;
+      if (key && key.status !== "ok") {
+        details.push(key.code ? AUDIT_KEY_TEXT[key.code] : "Kunci audit belum siap");
+      }
       return { level: health.status, label: STATE_LABEL[health.status], details };
     }
   }

@@ -28,9 +28,19 @@ class TesseractHealth(ComponentHealth):
     missing_languages: list[str] = Field(default_factory=list)
 
 
+class AuditKeyHealth(ComponentHealth):
+    code: Literal["AUDIT_KEY_MISSING", "AUDIT_KEY_MISMATCH", "AUDIT_KEY_PERMISSIONS"] | None = (
+        Field(default=None, description="Why the audit HMAC key is not ok; null when ok")
+    )
+    active_version: int | None = Field(
+        default=None, description="Version of the active audit key (never the key itself)"
+    )
+
+
 class HealthComponents(BaseModel):
     database: DatabaseHealth
     tesseract: TesseractHealth
+    audit_key: AuditKeyHealth
 
 
 class HealthResponse(BaseModel):

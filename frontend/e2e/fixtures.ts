@@ -27,6 +27,7 @@ export function health(overrides: { status?: string; db?: string; ocr?: string; 
         required_languages: ["ind", "eng"],
         missing_languages: overrides.missing ?? [],
       },
+      audit_key: { status: "ok", detail: null, code: null, active_version: 1 },
     },
   };
 }

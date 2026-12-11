@@ -14,11 +14,12 @@ task cannot discard the others.
 from __future__ import annotations
 
 import contextlib
+import functools
 import logging
 import queue
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
@@ -45,6 +46,49 @@ _STOP = object()
 
 class WriterStoppedError(RuntimeError):
     pass
+
+
+class WriteOutsideWriterError(RuntimeError):
+    """A repository write function was called outside a ``DatabaseWriter`` task."""
+
+
+# Set only while the writer thread runs a task (inside its transaction, or alone).
+_task_scope = threading.local()
+
+
+def in_writer_task() -> bool:
+    """True while the current thread is executing a ``DatabaseWriter`` task."""
+    return bool(getattr(_task_scope, "active", False))
+
+
+@contextlib.contextmanager
+def _writer_task() -> Iterator[None]:
+    _task_scope.active = True
+    try:
+        yield
+    finally:
+        _task_scope.active = False
+
+
+def writer_only[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
+    """Mark a repository function as a write path: it may only run inside a writer task.
+
+    DuckDB has no triggers, so the write rules (DATABASE.md §2.5) are enforced in the
+    repositories. This guard makes "writes only through DatabaseWriter" (ADR-05) a runtime
+    check as well; ``tests/unit/test_write_rules.py`` checks that every function that
+    writes an M3 table carries it.
+    """
+
+    @functools.wraps(fn)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        if not in_writer_task():
+            raise WriteOutsideWriterError(
+                f"{fn.__module__}.{fn.__qualname__} must run inside a DatabaseWriter task"
+            )
+        return fn(*args, **kwargs)
+
+    wrapper.__dprs_writer_only__ = True  # type: ignore[attr-defined]
+    return wrapper
 
 
 class DatabaseWriter:
@@ -160,7 +204,9 @@ class DatabaseWriter:
         if not task.future.set_running_or_notify_cancel():
             return
         try:
-            task.future.set_result(task.fn(cur))
+            with _writer_task():
+                result = task.fn(cur)
+            task.future.set_result(result)
         except BaseException as exc:
             task.future.set_exception(exc)
 
@@ -171,8 +217,9 @@ class DatabaseWriter:
         results: list[Any] = []
         try:
             cur.execute("BEGIN TRANSACTION")
-            for task in group:
-                results.append(task.fn(cur))
+            with _writer_task():
+                for task in group:
+                    results.append(task.fn(cur))
             cur.execute("COMMIT")
         except BaseException as exc:
             with contextlib.suppress(duckdb.Error):
@@ -191,7 +238,8 @@ class DatabaseWriter:
     def _retry_single(self, cur: duckdb.DuckDBPyConnection, task: _Task) -> None:
         try:
             cur.execute("BEGIN TRANSACTION")
-            result = task.fn(cur)
+            with _writer_task():
+                result = task.fn(cur)
             cur.execute("COMMIT")
             self.committed_groups += 1
             task.future.set_result(result)

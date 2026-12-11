@@ -4,7 +4,10 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.core.ids import is_uuid7
+from app.db import migrations
 from app.main import create_app
+
+LATEST = len(migrations.discover())
 
 
 def test_health_ok_shape(client: TestClient) -> None:
@@ -18,10 +21,16 @@ def test_health_ok_shape(client: TestClient) -> None:
     assert database["status"] == "ok"
     assert database["engine"] == "duckdb"
     assert database["version"] == "2.0.1"
-    assert database["schema_version"] == 1
+    assert database["schema_version"] == LATEST
     assert database["threads"] == 2
     assert database["writer_running"] is True
     assert "tesseract" in body["components"]
+    assert body["components"]["audit_key"] == {
+        "status": "ok",
+        "detail": None,
+        "code": None,
+        "active_version": 1,
+    }
     # No absolute paths leak through the API.
     assert "/" not in json.dumps(body["components"]["database"])
 
@@ -99,4 +108,4 @@ def test_snapshot_endpoint_parquet(client: TestClient, settings: Settings) -> No
     manifest = json.loads(
         (settings.data_dir / response.json()["location"] / "manifest.json").read_text()
     )
-    assert manifest["duckdb_version"] == "2.0.1" and manifest["schema_version"] == 1
+    assert manifest["duckdb_version"] == "2.0.1" and manifest["schema_version"] == LATEST

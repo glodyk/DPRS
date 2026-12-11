@@ -144,11 +144,15 @@ def connect(
             holder = lock_holder(exc)
             detail = f" Dipegang oleh: {holder}." if holder else ""
             raise DatabaseLockedError(LOCKED_MESSAGE + detail) from exc
-        raise DatabaseOpenError(f"Database tidak dapat dibuka: {exc}") from exc
+        # The DuckDB/OS text may contain paths: only its class is shown (ARCHITECTURE §6.2).
+        raise DatabaseOpenError(
+            f"Database tidak dapat dibuka ({type(exc).__name__}). Periksa izin folder data "
+            "dan ruang disk; jalankan scripts/diagnose_lock.py untuk detail teknis."
+        ) from exc
     except duckdb.Error as exc:
         raise DatabaseOpenError(
             "Database tidak dapat dibuka. Bila file dibuat oleh versi DuckDB lain, pulihkan "
-            f"dari data/backups (lihat docs/DATABASE.md). Detail: {exc}"
+            f"dari data/backups (lihat docs/DATABASE.md). Jenis error: {type(exc).__name__}"
         ) from exc
 
 
