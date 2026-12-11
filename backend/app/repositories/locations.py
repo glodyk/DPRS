@@ -91,6 +91,25 @@ def invariant_violations(con: duckdb.DuckDBPyConnection) -> list[tuple[str, str,
     return [(str(r[0]), str(r[1]), int(r[2]), int(r[3])) for r in rows]
 
 
+def broken_references(con: duckdb.DuckDBPyConnection) -> list[tuple[str, str]]:
+    """Rows whose ``replaces_location_id`` points to no row or to another path's row.
+
+    No FOREIGN KEY on that column (DuckDB 2.0.1 snapshots fail on a self-referencing FK,
+    DATABASE.md §2.15, spike 4). ``record_seen_at_path`` computes the replaced row itself
+    from the same (source_id, relative_path); this check proves it over the stored data.
+    Returns ``(location_id, "missing" | "other_path")``.
+    """
+    rows = con.execute(
+        "SELECT l.location_id, CASE WHEN r.location_id IS NULL THEN 'missing' "
+        "  ELSE 'other_path' END FROM document_locations l "
+        "LEFT JOIN document_locations r ON r.location_id = l.replaces_location_id "
+        "WHERE l.replaces_location_id IS NOT NULL AND (r.location_id IS NULL "
+        "  OR r.source_id <> l.source_id OR r.relative_path <> l.relative_path) "
+        "ORDER BY l.location_id"
+    ).fetchall()
+    return [(str(r[0]), str(r[1])) for r in rows]
+
+
 def _check_open(con: duckdb.DuckDBPyConnection, source_id: str) -> None:
     row = con.execute(
         "SELECT s.submission_id, s.status FROM sources src "

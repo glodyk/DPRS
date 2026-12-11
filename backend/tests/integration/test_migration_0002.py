@@ -15,6 +15,7 @@ from app.core.ids import new_id
 from app.db import migrations
 from app.db.connection import Database
 from app.db.migrations import Migration, MigrationError
+from app.db.snapshot import SNAPSHOT_DB_NAME, create_snapshot
 from app.repositories.m3_write_rules import APPEND_ONLY, M3_TABLES, UPDATABLE
 from tests.integration.m3_fixtures import MEM, THREADS, migrated, seed_world, sha
 
@@ -221,6 +222,44 @@ def test_composite_fk_declared_on_segment_assignments(tmp_path: Path) -> None:
     assert (["claim_id", "submission_id"], "claims") in [(list(c), t) for c, t in fks]
 
 
+def test_source_scans_composite_fk_to_sources(tmp_path: Path) -> None:
+    """A scan's (source_id, submission_id) must be a registered pair (review PR #5)."""
+    with migrated(tmp_path) as (db, _), db.reader() as cur:
+        fks = cur.execute(
+            "SELECT constraint_column_names, referenced_table, referenced_column_names "
+            "FROM duckdb_constraints() "
+            "WHERE table_name = 'source_scans' AND constraint_type = 'FOREIGN KEY'"
+        ).fetchall()
+        uniques = cur.execute(
+            "SELECT constraint_column_names FROM duckdb_constraints() "
+            "WHERE table_name = 'sources' AND constraint_type = 'UNIQUE'"
+        ).fetchall()
+    assert (["source_id", "submission_id"], "sources", ["source_id", "submission_id"]) in [
+        (list(c), t, list(r)) for c, t, r in fks
+    ]
+    # source_id alone is no longer a separate FK: the pair covers it.
+    assert ["source_id"] not in [list(c) for c, _, _ in fks]
+    assert ["source_id", "submission_id"] in [list(u[0]) for u in uniques]
+
+
+def test_history_chains_have_no_self_referencing_fk(tmp_path: Path) -> None:
+    """Deliberate (DATABASE.md §2.15 spike 4): snapshots fail on a self-referencing FK.
+    The repositories enforce the links instead (test_m3_chains.py)."""
+    with migrated(tmp_path) as (db, _), db.reader() as cur:
+        self_refs = cur.execute(
+            "SELECT table_name, constraint_column_names FROM duckdb_constraints() "
+            "WHERE constraint_type = 'FOREIGN KEY' AND referenced_table = table_name"
+        ).fetchall()
+        uniques = cur.execute(
+            "SELECT table_name, constraint_column_names FROM duckdb_constraints() "
+            "WHERE constraint_type = 'UNIQUE'"
+        ).fetchall()
+    assert self_refs == []
+    pairs = [(t, list(c)) for t, c in uniques]
+    assert ("document_locations", ["replaces_location_id"]) in pairs
+    assert ("segment_assignments", ["replaces_assignment_id"]) in pairs
+
+
 def test_append_only_tables_are_m3_tables() -> None:
     assert APPEND_ONLY <= M3_TABLES
 
@@ -378,6 +417,18 @@ BAD_ROWS: list[tuple[str, str, str]] = [
         "source_scans",
         "INSERT INTO source_scans (scan_id, source_id, submission_id, run_id, files_seen) "
         "VALUES (uuid(), $source, $submission, $run, -1)",
+    ),
+    (
+        "scan of another submission's source",
+        "source_scans",
+        "INSERT INTO source_scans (scan_id, source_id, submission_id, run_id) "
+        "VALUES (uuid(), $source, $other_submission, $run)",
+    ),
+    (
+        "scan of unknown source",
+        "source_scans",
+        "INSERT INTO source_scans (scan_id, source_id, submission_id, run_id) "
+        "VALUES (uuid(), uuid(), $submission, $run)",
     ),
     (
         "hmac without key version",
@@ -572,3 +623,57 @@ def test_valid_rows_are_accepted(tmp_path: Path) -> None:
             for table in M3_TABLES:
                 n = cur.execute(f"SELECT count(*) FROM {table}").fetchone()
                 assert n is not None and n[0] >= 1, table
+
+
+def test_snapshots_work_with_every_m3_table_filled(tmp_path: Path) -> None:
+    """Both snapshot formats (COPY FROM DATABASE, EXPORT DATABASE) with M3 rows, including
+    replacement chains and a scan: the reason the chains have no self-referencing FK."""
+    with migrated(tmp_path) as (db, writer):
+        w = seed_world(writer)
+        doc = new_id()
+        first, second = new_id(), new_id()
+        scan = new_id()
+
+        def tx(c: duckdb.DuckDBPyConnection) -> None:
+            c.execute(
+                "INSERT INTO documents (document_id, sha256, size_bytes) VALUES (?, ?, 10)",
+                [doc, sha("snap")],
+            )
+            c.execute(
+                "INSERT INTO document_locations (location_id, document_id, source_id, "
+                "relative_path, file_name, size_bytes, run_id, is_present) "
+                "VALUES (?, ?, ?, 'a.pdf', 'a.pdf', 10, ?, false)",
+                [first, doc, w.source_id, w.run_id],
+            )
+            c.execute(
+                "INSERT INTO document_locations (location_id, document_id, source_id, "
+                "relative_path, file_name, size_bytes, run_id, replaces_location_id) "
+                "VALUES (?, ?, ?, 'a.pdf', 'a.pdf', 10, ?, ?)",
+                [second, doc, w.source_id, w.run_id, first],
+            )
+            c.execute(
+                "INSERT INTO source_scans (scan_id, source_id, submission_id, run_id, status) "
+                "VALUES (?, ?, ?, ?, 'completed')",
+                [scan, w.source_id, w.submission_id, w.run_id],
+            )
+
+        writer.write(tx)
+        snaps = tmp_path / "snapshots"
+        for fmt in ("duckdb", "parquet"):
+            _, files = writer.write(
+                lambda cur, fmt=fmt: create_snapshot(cur, snaps, fmt),  # type: ignore[misc]
+                transactional=False,
+            )
+            assert "manifest.json" in files
+        (duck_dir,) = [p for p in snaps.iterdir() if (p / SNAPSHOT_DB_NAME).exists()]
+        snap = duckdb.connect(str(duck_dir / SNAPSHOT_DB_NAME), read_only=True)
+        try:
+            rows = snap.execute(
+                "SELECT location_id, replaces_location_id FROM document_locations "
+                "ORDER BY replaces_location_id NULLS FIRST"
+            ).fetchall()
+            assert [(str(a), b and str(b)) for a, b in rows] == [(first, None), (second, first)]
+            n = snap.execute("SELECT count(*) FROM source_scans").fetchone()
+            assert n is not None and n[0] == 1
+        finally:
+            snap.close()

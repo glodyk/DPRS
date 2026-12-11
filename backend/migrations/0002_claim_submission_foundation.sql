@@ -13,9 +13,13 @@
 --   per (source_id, relative_path)" cannot be expressed as constraints in DuckDB (no
 --   partial unique index): the writer guarantees them (DATABASE.md §2.7, §2.10).
 --   UNIQUE(replaces_*) is only the last guard against branching.
--- * Composite FK (claim_id, submission_id) -> claims was verified with DuckDB 2.0.1
---   (tests/integration/test_duckdb_spikes.py): NULL claim_id passes, a claim of another
---   submission is rejected.
+-- * Verified with DuckDB 2.0.1 before being declared (tests/integration/test_duckdb_spikes.py,
+--   DATABASE.md §2.15): composite FK (claim_id, submission_id) -> claims with a NULL
+--   claim_id; composite FK (source_id, submission_id) -> sources on source_scans while its
+--   status/counters change. Self-referencing FKs on replaces_location_id /
+--   replaces_assignment_id work for inserts but break both snapshot formats (COPY FROM
+--   DATABASE fails on the FK, EXPORT DATABASE refuses self-references), so they are NOT
+--   declared; the repositories reject invalid references instead.
 --
 -- Never edit after release (the migration runner verifies a checksum).
 
@@ -69,7 +73,8 @@ CREATE TABLE sources (
     -- Absolute local path. Never returned by the API, never logged (ARCHITECTURE §6.2).
     root_path     VARCHAR NOT NULL CHECK (length(root_path) > 0),
     label         VARCHAR,
-    registered_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    registered_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (source_id, submission_id)  -- target of the source_scans composite FK
 );
 CREATE INDEX sources_submission ON sources (submission_id);
 
@@ -85,7 +90,7 @@ CREATE TABLE processing_runs (
 
 CREATE TABLE source_scans (
     scan_id             UUID PRIMARY KEY,
-    source_id           UUID NOT NULL REFERENCES sources (source_id),
+    source_id           UUID NOT NULL,
     submission_id       UUID NOT NULL,
     run_id              UUID NOT NULL REFERENCES processing_runs (run_id),
     full_rehash         BOOLEAN NOT NULL DEFAULT false,
@@ -106,7 +111,9 @@ CREATE TABLE source_scans (
     locations_missing   INTEGER NOT NULL DEFAULT 0 CHECK (locations_missing >= 0),
     files_unreadable    INTEGER NOT NULL DEFAULT 0 CHECK (files_unreadable >= 0),
     files_skipped       INTEGER NOT NULL DEFAULT 0 CHECK (files_skipped >= 0),
-    error_code          VARCHAR
+    error_code          VARCHAR,
+    -- The scan's submission is the source's submission (no mismatched pair possible).
+    FOREIGN KEY (source_id, submission_id) REFERENCES sources (source_id, submission_id)
 );
 CREATE INDEX source_scans_source ON source_scans (source_id);
 
@@ -136,6 +143,8 @@ CREATE TABLE document_locations (
     size_bytes           BIGINT NOT NULL CHECK (size_bytes >= 0),
     first_seen_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     hints                JSON,
+    -- No self-referencing FK: DuckDB 2.0.1 snapshots (COPY FROM DATABASE / EXPORT
+    -- DATABASE) fail on it (DATABASE.md §2.15). Validity is enforced by the repository.
     replaces_location_id UUID UNIQUE,
     run_id               UUID NOT NULL REFERENCES processing_runs (run_id),
     -- Updatable: last_seen_at, is_present, mtime_ns only (DATABASE.md §2.5, §2.7).
@@ -242,7 +251,7 @@ CREATE TABLE segment_assignments (
     confidence             DOUBLE CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
     run_id                 UUID REFERENCES processing_runs (run_id),
     decision_id            UUID REFERENCES review_decisions (decision_id),
-    replaces_assignment_id UUID UNIQUE,
+    replaces_assignment_id UUID UNIQUE,  -- no self-referencing FK, see document_locations
     created_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
     FOREIGN KEY (claim_id, submission_id) REFERENCES claims (claim_id, submission_id),
     CHECK ((run_id IS NULL) <> (decision_id IS NULL)),

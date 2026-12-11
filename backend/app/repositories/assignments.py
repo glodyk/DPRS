@@ -90,6 +90,25 @@ def invariant_violations(con: duckdb.DuckDBPyConnection) -> list[tuple[str, str,
     return [(str(r[0]), str(r[1]), int(r[2]), int(r[3])) for r in rows]
 
 
+def broken_references(con: duckdb.DuckDBPyConnection) -> list[tuple[str, str]]:
+    """Rows whose ``replaces_assignment_id`` points to no row or to another pair's row.
+
+    The column has no FOREIGN KEY: DuckDB 2.0.1 cannot snapshot a table with a
+    self-referencing FK (DATABASE.md §2.15, spike 4). ``append_assignment`` refuses such
+    references; this check proves it over the stored data. Empty means every link is valid.
+    Returns ``(assignment_id, "missing" | "other_pair")``.
+    """
+    rows = con.execute(
+        "SELECT a.assignment_id, CASE WHEN r.assignment_id IS NULL THEN 'missing' "
+        "  ELSE 'other_pair' END FROM segment_assignments a "
+        "LEFT JOIN segment_assignments r ON r.assignment_id = a.replaces_assignment_id "
+        "WHERE a.replaces_assignment_id IS NOT NULL AND (r.assignment_id IS NULL "
+        "  OR r.segment_id <> a.segment_id OR r.submission_id <> a.submission_id) "
+        "ORDER BY a.assignment_id"
+    ).fetchall()
+    return [(str(r[0]), str(r[1])) for r in rows]
+
+
 def _submission_status(con: duckdb.DuckDBPyConnection, submission_id: str) -> str | None:
     row = con.execute(
         "SELECT status FROM claim_submissions WHERE submission_id = ?", [submission_id]

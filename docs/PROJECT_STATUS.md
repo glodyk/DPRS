@@ -3,7 +3,7 @@
 Terakhir diperbarui: 2026-12-11
 
 ## Status saat ini
-**Fase: Milestone 3 — Tahap 1 (spesifikasi dan keputusan arsitektur).** Implementasi M3 (slice M3.2–M3.7) **belum dimulai**. Milestone 2 — UI Skeleton diterima (Windows acceptance W1–W8 PASS, diuji user pada commit `5778bba`, 2026-12-10; CI 6/6 PASS; PR #2 di-merge ke `main`, `7d87eba`). PR #3 (dokumentasi arsitektur) di-merge ke `main` (`bdff04e`). **Tahap 1 M3 — Claim Submission & Document Input:** spesifikasi teknis direview user dan open questions OQ-01…OQ-23 diputuskan 2026-12-11 (ADR-50); dokumen acuan direvisi lewat PR dokumentasi tersendiri. Implementasi M3.2 belum dimulai dan menunggu review PR itu. M1 diterima 2026-12-10 (W1–W14 PASS) dan di-merge ke `main` (`6bcd51e`).
+**Fase: Milestone 3 — slice M3.2 (fondasi skema dan audit) dalam review, PR #5.** Spesifikasi M3 v0.2 dan ADR-50 di-merge (PR #4, `bd8eeb8`). M3.2 belum diterima: menunggu review, CI 6/6, dan Windows acceptance M3.2-W1…W9 di laptop user. Slice M3.3–M3.7 belum dimulai. Milestone 2 — UI Skeleton diterima (Windows acceptance W1–W8 PASS, diuji user pada commit `5778bba`, 2026-12-10; CI 6/6 PASS; PR #2 di-merge ke `main`, `7d87eba`). PR #3 (dokumentasi arsitektur) di-merge ke `main` (`bdff04e`). **Tahap 1 M3 — Claim Submission & Document Input:** spesifikasi teknis direview user dan open questions OQ-01…OQ-23 diputuskan 2026-12-11 (ADR-50); dokumen acuan direvisi lewat PR dokumentasi tersendiri. Implementasi M3.2 belum dimulai dan menunggu review PR itu. M1 diterima 2026-12-10 (W1–W14 PASS) dan di-merge ke `main` (`6bcd51e`).
 
 ## Milestone
 | # | Milestone | Status | Kriteria penerimaan |
@@ -11,7 +11,7 @@ Terakhir diperbarui: 2026-12-11
 | 0 | Analisis & rancangan | ✅ Disetujui | `ANALISIS_AWAL.md`, `ARCHITECTURE.md`, `DATABASE.md` disetujui |
 | 1 | Project Foundation | ✅ Diterima 2026-12-10 (Windows W1–W14 PASS) | Kriteria 1–19 di laporan M1 |
 | 2 | UI Skeleton | ✅ Diterima 2026-12-10 (Windows W1–W8 PASS pada `5778bba`; PR #2 di-merge ke `main`, `7d87eba`) | 12 kriteria dari user (2026-12-10): 7 modul dapat dinavigasi, status dari API aktual, empty/error state, **tanpa data atau proses fiktif**, lint/typecheck/build lulus, backend M1 tidak berubah |
-| 3 | Claim Submission & Document Input | 🟡 Tahap 1 (spesifikasi v0.2 + ADR-50) dalam review PR dokumentasi; implementasi belum dimulai | Pengajuan (satu jenis klaim, susulan/koreksi/kirim ulang + `submission_links`, `closed` menolak perubahan), registrasi PDF (konten + lokasi dengan nama file), episode/berkas dugaan tanpa deduplikasi otomatis, satu segmen dugaan per file, profil petugas, keputusan penugasan/penggabungan episode, `audit_events`, kunci HMAC (pembuatan, akses, backup/restore, rotasi) (ADR-40…46) |
+| 3 | Claim Submission & Document Input | 🟡 M3.1 spesifikasi di-merge (PR #4); M3.2 fondasi skema dan audit dalam review (PR #5); M3.3–M3.7 belum dimulai | Pengajuan (satu jenis klaim, susulan/koreksi/kirim ulang + `submission_links`, `closed` menolak perubahan), registrasi PDF (konten + lokasi dengan nama file), episode/berkas dugaan tanpa deduplikasi otomatis, satu segmen dugaan per file, profil petugas, keputusan penugasan/penggabungan episode, `audit_events`, kunci HMAC (pembuatan, akses, backup/restore, rotasi) (ADR-40…46) |
 | 4 | Recap Import & Coverage | ⚪ | Impor TXT/XLSX e-Klaim berversi, penggabungan, cakupan SEP (luar rekap, rekap tanpa berkas). Menunggu contoh format (Q-19) |
 | 5 | Extraction Engine | ⚪ | Native/OCR per halaman (referensi `convert.py` v4), sinyal OCR, antrean, worker adaptif, retry, recovery setelah kill proses, benchmark |
 | 6 | Page Classification | ⚪ | Jenis per halaman + keyakinan + bukti, halaman lanjutan, `unknown`, segmentasi, aturan berversi per profil faskes, koreksi petugas |
@@ -85,6 +85,49 @@ Sumber: review user atas spesifikasi teknis M3. Rincian: `M3_SPECIFICATION.md` �
 - Dijawab 2026-12-10: Q-27 (ADR-40), Q-31 (ADR-41). Dijawab 2026-12-11: OQ-01…OQ-23 kecuali OQ-19 (ADR-50); Q-30 sebagian (target awal scan NFR-04)
 - Asumsi A-01…A-10
 - Lisensi PyMuPDF bila didistribusikan — Q-16
+
+## Laporan M3.2 — Fondasi skema dan audit (2026-12-11, PR #5)
+Basis: `main` `bd8eeb8` (merge PR #4). Branch `milestone-3-2-foundation`. Tidak ada endpoint, scanner, pemrosesan PDF, parser SEP, keputusan petugas, atau UI M3 di slice ini.
+
+### Ringkasan implementasi
+- **Migrasi 0002** (`backend/migrations/0002_claim_submission_foundation.sql`): 19 tabel M3 dengan PK/FK/UNIQUE/CHECK/index; tabel M1 tidak berubah; backup `before-0002` otomatis. Nama kolom final: DATABASE §2.3.
+- **Spike DuckDB 2.0.1** (`tests/integration/test_duckdb_spikes.py`, hasil DATABASE §2.15): UPDATE kolom tanpa index aman; UNIQUE menerima banyak NULL dan tidak mencegah baris awal ganda (invarian dijaga writer); FK komposit nullable bekerja dan dideklarasikan. Setelah review: FK self-reference untuk rantai riwayat membuat kedua format snapshot gagal, sehingga tidak dipakai (rujukan ditegakkan repository + `broken_references()`); FK komposit `source_scans` → `sources` dideklarasikan.
+- **Aturan tulis**: `@writer_only` (fungsi repository menolak berjalan di luar tugas `DatabaseWriter`), `app/repositories/m3_write_rules.py`, test statis + test negatif (AC-32).
+- **Repository fondasi**: `audit.py`, `locations.py` (satu rantai dan satu lokasi terkini per path), `assignments.py` (satu penugasan aktif per segmen + pengajuan, ADR-50).
+- **Error M3**: 14 kelas di `app/core/errors.py`, templat tetap, URN M1.
+- **Kunci audit**: `keys/audit-hmac-v1.key` (32 byte, `secrets`), tulis atomik, `0600`/`0700` atau DACL Windows khusus user, sidik di `audit_key_versions`, tidak pernah dibuat ulang setelah terdaftar, pemulihan di setiap titik gagal; komponen health `audit_key`.
+- **CLI** `app.cli keys-backup <folder>` dengan status `verified` (exit 0), `incomplete` (exit 3), `unverified` saat backend berjalan (exit 4); prosedur restore di ARCHITECTURE §6.1.
+- **Pesan error database** di CLI, `python -m app`, dan startup tanpa path dan tanpa pesan mentah DuckDB; pemegang lock hanya nama program + PID.
+- **Logging**: log akses templat route (`app.access`), traceback tanpa pesan exception, kelas saja untuk modul file sumber.
+- **Temuan CI Windows**: DuckDB tidak dapat mengembalikan `TIMESTAMPTZ` ke Python di Windows tanpa paket `tzdata` (Windows tidak punya basis data zona waktu IANA). Ditambahkan `tzdata` ke dependensi + test regresi. Ini akan muncul di laptop user (zona `Asia/Jakarta`) pada setiap query bertanggal.
+- **Frontend** (kecil): tipe `audit_key` dan satu baris keterangan di indikator Aplikasi bila kunci bermasalah.
+
+### Kriteria penerimaan M3.2
+| AC | Bukti otomatis (Linux + CI) | Windows (user) |
+|---|---|---|
+| AC-01 Migrasi 0002, 19 tabel, backup, `instance_id` tetap | `test_migration_0002.py` (DB kosong, DB M1 berisi data, idempoten, gagal → rollback, checksum, versi lebih baru, constraint) | M3.2-W3 |
+| AC-02 Satu kunci 32 byte, sidik versi 1, kunci tidak di DB/log/snapshot/backup | `test_audit_key.py` | M3.2-W4 |
+| AC-32 Test statis menolak UPDATE/DELETE terlarang | `test_write_rules.py` (aturan + 9 test negatif) | – |
+| AC-36 ACL kunci Windows tanpa Administrator | `test_windows_acl_*` di CI `windows-latest` (runner berhak admin, sehingga belum membuktikan "tanpa Admin") | M3.2-W5 |
+
+### Windows acceptance M3.2 (dijalankan user, belum dijalankan)
+Memakai **salinan** folder data, karena file migrasi 0002 masih dapat berubah sampai PR di-merge. Semua perintah di PowerShell dari folder repo, dalam satu jendela PowerShell.
+
+| # | Langkah | PASS bila | Hasil |
+|---|---|---|---|
+| M3.2-W1 | `git fetch origin; git checkout milestone-3-2-foundation; cd backend; uv sync; cd ..` | Tanpa error dan tanpa UAC; `tzdata` terpasang di `.venv` | ⚪ |
+| M3.2-W2 | `powershell -ExecutionPolicy Bypass -File scripts\check.ps1` | `ALL CHECKS PASSED` (pytest termasuk test ACL Windows) | ⚪ |
+| M3.2-W3 | Hentikan DPRS (`scripts\stop.ps1`). `Copy-Item data data-m32 -Recurse`; `$env:DPRS_DATA_DIR = "$PWD\data-m32"`; `cd backend; uv run python -m app.cli info; cd ..` (catat `instance_id`); `scripts\dev.ps1`; setelah backend siap hentikan lagi; `cd backend; uv run python -m app.cli info; cd ..` | Sebelum: `schema_version : 1`; sesudah: `schema_version : 2` dengan `instance_id` sama; ada `data-m32\backups\dprs-*-before-0002.duckdb` (AC-01) | ⚪ |
+| M3.2-W4 | Jalankan lagi `scripts\dev.ps1` (sesi yang sama); `(Get-Item data-m32\keys\audit-hmac-v1.key).Length`; `(Invoke-RestMethod http://127.0.0.1:8000/api/v1/health).components.audit_key` | Panjang `32`; `status ok`, `code` kosong, `active_version 1`; header UI tidak menampilkan masalah kunci (AC-02) | ⚪ |
+| M3.2-W5 | `icacls data-m32\keys` dan `icacls data-m32\keys\audit-hmac-v1.key` | Hanya akun Anda sendiri (folder `(OI)(CI)(F)`, file `(F)`); tidak ada `Administrators`, `SYSTEM`, `Users`, atau `Everyone`; health tidak `AUDIT_KEY_PERMISSIONS` (AC-36) | ⚪ |
+| M3.2-W6 | Hentikan DPRS. Buat folder `C:\Users\<nama>\Documents\dprs-kunci`; `cd backend; uv run python -m app.cli keys-backup C:\Users\<nama>\Documents\dprs-kunci; $LASTEXITCODE; cd ..`. Lalu jalankan `scripts\dev.ps1`, dan di jendela PowerShell kedua (set `$env:DPRS_DATA_DIR` yang sama) ulangi perintah itu. Terakhir ulangi dengan tujuan `$env:DPRS_DATA_DIR\exports` | Pertama (DPRS berhenti): `Status: TERVERIFIKASI`, `$LASTEXITCODE` = `0`, subfolder `dprs-audit-keys-<waktu>` berisi `audit-hmac-v1.key` dan `manifest.json` dengan `"verification": "verified"`, isi kunci tidak tampil. Kedua (DPRS berjalan): `Status: TIDAK TERVERIFIKASI`, `$LASTEXITCODE` = `4`, manifest `"verification": "unverified"`. Ketiga: ditolak (folder di dalam data DPRS), exit `1`. Tidak ada folder berakhiran `.partial` | ⚪ |
+| M3.2-W7 | Hentikan DPRS. Pindahkan `data-m32\keys\audit-hmac-v1.key` ke folder lain; jalankan `scripts\dev.ps1`; lihat header dan health. Hentikan, salin kembali kunci dari backup W6 ke `data-m32\keys\`, jalankan lagi | Saat hilang: Aplikasi "Terbatas" dengan keterangan kunci audit tidak ditemukan, `code AUDIT_KEY_MISSING`, **tidak** ada file kunci baru. Setelah dipulihkan: `audit_key` `ok` | ⚪ |
+| M3.2-W8 | Buka `http://127.0.0.1:8000/api/v1/health?q=PENANDA-UJI-123`; lalu `Select-String -Path data-m32\logs\dprs.log -Pattern "PENANDA-UJI-123"` dan `Select-String -Path data-m32\logs\dprs.log -Pattern "app.access"` | Pencarian penanda tanpa hasil; ada baris `app.access: GET /api/v1/health 200` | ⚪ |
+| M3.2-W9 | Hentikan DPRS; `Remove-Item Env:DPRS_DATA_DIR`; `cd backend; uv run python -m app.cli info; cd ..` | Folder `data\` asli tidak tersentuh: `schema_version : 1`. Folder `data-m32` dan backup kunci uji boleh dihapus | ⚪ |
+
+### Belum dibuktikan
+- ACL Windows di akun **non-Administrator** (CI berjalan sebagai admin): M3.2-W5.
+- Perilaku di folder data yang disinkronkan OneDrive atau drive jaringan (izin dapat ditolak → health `AUDIT_KEY_PERMISSIONS`); dicatat untuk M3.7.
 
 ## Laporan Milestone 2 — UI Skeleton (2026-12-10)
 Rencana Tahap 1: dokumen *DPRS M2 UI Skeleton: Tahap 1 inspeksi dan rencana* (disetujui user 2026-12-10, keputusan K1 basis `main`, K2 folder lokal sebagai alur utama Document Input, K3 `lucide-react`, K4 Vitest + Playwright proporsional).
@@ -253,7 +296,7 @@ W5 user: 58 lulus, 3 gagal (`test_other_process_cannot_open_while_open_and_can_a
 **Perbaikan** (`backend/app/db/connection.py`):
 1. Mengenali penanda yang ditulis DuckDB sendiri (berbahasa Inggris, tidak dilokalkan): `Could not set lock on file` / `Conflicting lock is held` (Linux/macOS), `File is already open in` (Windows).
 2. Di Windows, fallback yang tidak bergantung bahasa: `CreateFileW` pada file yang sama, lalu memeriksa error 32 (sharing violation) / 33 (lock violation). Diagnosis menunjukkan DuckDB membuka file dengan share mode 0, sehingga semua mode akses gagal dengan error 32 selama file dipegang.
-3. Pesan lock menyebut proses pemegang, mis. `Dipegang oleh: C:\…\python.exe (PID 8952)`.
+3. Pesan lock menyebut proses pemegang, mis. `Dipegang oleh: C:\…\python.exe (PID 8952)`. Sejak M3.2 (review PR #5) hanya nama program dan PID yang ditampilkan: `Dipegang oleh: python.exe (PID 8952)`.
 4. Error lain yang kebetulan memuat "lock" (mis. "block") tidak lagi salah diklasifikasi.
 
 **Test** (tidak ada yang dihapus atau dijadikan skip): probe kini mencetak tipe dan pesan exception asli. Probe read-only **dan** read-write sama-sama ditolak saat backend berjalan dan berhasil setelah berhenti. Ditambahkan test PID pemegang, 5 siklus buka/tutup, file rusak ≠ lock, pesan Windows berbahasa Indonesia tanpa suffix DuckDB, serta cek Windows API (hanya berjalan di Windows; di Linux tercatat skipped). CI `backend-tests` menjalankan seluruh test di Windows dan Linux, lalu menjalankan test lock 10 kali.
@@ -293,6 +336,8 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 ## Log pekerjaan
 | Tanggal | Pekerjaan | File | Test |
 |---|---|---|---|
+| 2026-12-11 | Revisi review PR #5: FK komposit `source_scans` → `sources`; rantai riwayat tanpa FK self-reference (spike 4: snapshot gagal) dengan penegakan repository dan `broken_references()`; `keys-backup` berstatus `verified`/`incomplete`/`unverified` (exit 0/3/4) dengan folder `.partial`; pesan error database dan lock tanpa path | `backend/migrations/0002_…sql`, `app/services/key_backup.py`, `app/db/connection.py`, `app/__main__.py`, `app/repositories/{locations,assignments}.py`, DATABASE v0.6.1, ARCHITECTURE v0.8.1 | spike 4–5, 36 kasus constraint, snapshot dengan semua tabel M3, 4 kondisi `keys-backup` (termasuk backend uvicorn berjalan), error tanpa path |
+| 2026-12-11 | M3.2 fondasi skema dan audit (PR #5): migrasi 0002 (19 tabel), spike DuckDB, aturan tulis + `@writer_only` + test statis, repository rantai lokasi/penugasan, error M3, kunci audit + health + `keys-backup`, log akses templat dan redaksi exception; `tzdata` untuk Windows (temuan CI) | `backend/`, `frontend/src` (tipe health), docs | Backend 210 lulus + 3 khusus Windows (Linux); frontend Vitest 15, Playwright 9; CI lihat PR #5 |
 | 2026-12-11 | Keputusan Tahap 1 M3 (OQ-01…OQ-23) dan ADR-50 dicatat; dokumen acuan direvisi: penugasan segmen per pengajuan, riwayat lokasi per path, `processing_runs` dan `source_scans`, status dan pembatalan scan, siklus status pengajuan, `PdfInspector` dengan soft/hard timeout, verifikasi integritas PDF; spesifikasi M3 masuk repo. Tanpa perubahan kode atau migrasi | ARCHITECTURE, DATABASE, API, DOCUMENT_STANDARD, INTEGRATION, PROJECT_STATUS, M3_SPECIFICATION (PR dokumentasi) | – (dokumentasi); revisi setelah review PR #4: penegakan invarian rantai penugasan dan lokasi, kapasitas `PdfInspector`, verifikasi integritas tanpa cache, perlindungan pengajuan ganda, keputusan E-24 |
 | 2026-12-10 | PR #2 (M2 UI Skeleton) di-merge ke `main` (`7d87eba`) oleh user setelah final review (READY TO MERGE, tanpa temuan Critical/High/Medium); branch dokumentasi PR #3 diperbarui dari `main` | PROJECT_STATUS (PR #3) | CI 6/6 pada `cb1259d` |
 | 2026-12-10 | Koreksi dokumentasi setelah review user atas PR #3: nama file pindah ke lokasi; pengajuan `closed`; kunci HMAC (pembuatan, akses, backup/restore, rotasi, kehilangan; HMAC bukan enkripsi); episode tanpa SEP tidak dideduplikasi otomatis, penggabungan lewat keputusan; istilah pengajuan vs berkas klaim; keputusan merujuk `run_id` dan temuan; riwayat penugasan vs keputusan; matriks privasi per kanal; batas fondasi M3; ketersediaan data per milestone di INTEGRATION. ADR-40…49 dan invarian tidak berubah | ARCHITECTURE, DATABASE, DOCUMENT_STANDARD, API, INTEGRATION, PROJECT_STATUS, references/ (PR #3) | – (dokumentasi) |
@@ -314,4 +359,4 @@ CI menjalankan test ini di `windows-latest` dengan Python biasa (6/6 PASS) dan d
 | 2026-12-09 | Analisis video demo (frame), evaluasi arsitektur, rancangan M1, risiko | `ANALISIS_AWAL.md`, `docs/*` | – |
 
 ## Berikutnya
-Review dan merge PR dokumentasi keputusan Tahap 1 M3. Setelah disetujui user: slice M3.2 (fondasi skema dan audit) sesuai `M3_SPECIFICATION.md` §13. Contoh sintetis untuk OQ-19 dibutuhkan sebelum slice M3.5.
+Review PR #5 (M3.2) setelah CI 6/6, lalu Windows acceptance M3.2-W1…W9. Setelah M3.2 diterima dan di-merge: slice M3.3 (profil, faskes, pengajuan). Contoh sintetis untuk OQ-19 dibutuhkan sebelum slice M3.5.

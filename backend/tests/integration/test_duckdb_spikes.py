@@ -184,3 +184,88 @@ def test_spike3_composite_fk_with_nullable_claim(
     with pytest.raises(duckdb.ConstraintException):
         con.execute("INSERT INTO sa VALUES (uuid(), ?, ?)", [sub2, claim])
     con.close()
+
+
+# Spike 4: self-referencing FK for history chains (review PR #5) -----------------------------
+def _self_ref_table(con: duckdb.DuckDBPyConnection) -> tuple[str, str]:
+    con.execute(
+        "CREATE TABLE chain (id UUID PRIMARY KEY, "
+        "replaces_id UUID UNIQUE REFERENCES chain (id), note VARCHAR)"
+    )
+    first, second = (str(con.execute("SELECT uuid()").fetchone()[0]) for _ in range(2))  # type: ignore[index]
+    con.execute("INSERT INTO chain VALUES (?, NULL, 'a')", [first])
+    con.execute("INSERT INTO chain VALUES (?, ?, 'b')", [second, first])
+    return first, second
+
+
+def test_spike4_self_referencing_fk_accepts_inserts_and_updates(
+    con: duckdb.DuckDBPyConnection,
+) -> None:
+    """What would work: the replacement insert pattern and updates of the referenced row."""
+    first, _ = _self_ref_table(con)
+    with pytest.raises(duckdb.ConstraintException):  # dangling link refused
+        con.execute("INSERT INTO chain VALUES (uuid(), uuid(), 'x')")
+    con.execute("UPDATE chain SET note = 'changed' WHERE id = ?", [first])
+    con.execute("BEGIN")  # replacement of a row inserted earlier in the same transaction
+    third = str(con.execute("SELECT uuid()").fetchone()[0])  # type: ignore[index]
+    con.execute("INSERT INTO chain VALUES (?, NULL, 'c')", [third])
+    con.execute("INSERT INTO chain VALUES (uuid(), ?, 'd')", [third])
+    con.execute("COMMIT")
+
+
+def test_spike4_self_referencing_fk_breaks_both_snapshot_formats(
+    con: duckdb.DuckDBPyConnection, tmp_path: Path
+) -> None:
+    """Why the M3 chains have no self-referencing FK: DPRS snapshots (app/db/snapshot.py)
+    use COPY FROM DATABASE and EXPORT DATABASE, and DuckDB 2.0.1 fails on both."""
+    _self_ref_table(con)
+    with pytest.raises(duckdb.Error):  # BinderException: not supported for exporting
+        con.execute(f"EXPORT DATABASE '{(tmp_path / 'exp').as_posix()}' (FORMAT parquet)")
+    con.execute(f"ATTACH '{(tmp_path / 'copy.duckdb').as_posix()}' AS snap")
+    try:
+        with pytest.raises(duckdb.Error):  # FK violation while copying rows in bulk
+            con.execute("COPY FROM DATABASE spike TO snap")
+    finally:
+        con.execute("DETACH snap")
+
+
+def test_spike4_without_fk_both_snapshot_formats_work(
+    con: duckdb.DuckDBPyConnection, tmp_path: Path
+) -> None:
+    con.execute("CREATE TABLE chain (id UUID PRIMARY KEY, replaces_id UUID UNIQUE)")
+    con.execute("INSERT INTO chain SELECT uuid(), NULL")
+    con.execute(f"EXPORT DATABASE '{(tmp_path / 'exp').as_posix()}' (FORMAT parquet)")
+    con.execute(f"ATTACH '{(tmp_path / 'copy.duckdb').as_posix()}' AS snap")
+    try:
+        con.execute("COPY FROM DATABASE spike TO snap")
+    finally:
+        con.execute("DETACH snap")
+
+
+# Spike 5: composite FK source_scans (source_id, submission_id) -> sources ------------------
+def test_spike5_scan_pair_fk_with_updatable_counters(
+    con: duckdb.DuckDBPyConnection, tmp_path: Path
+) -> None:
+    con.execute(
+        "CREATE TABLE sources (source_id UUID PRIMARY KEY, submission_id UUID NOT NULL, "
+        "UNIQUE (source_id, submission_id))"
+    )
+    con.execute(
+        "CREATE TABLE scans (scan_id UUID PRIMARY KEY, source_id UUID NOT NULL, "
+        "submission_id UUID NOT NULL, status VARCHAR, files_seen INTEGER DEFAULT 0, "
+        "FOREIGN KEY (source_id, submission_id) REFERENCES sources (source_id, submission_id))"
+    )
+    src, sub, other = con.execute("SELECT uuid(), uuid(), uuid()").fetchone()  # type: ignore[misc]
+    con.execute("INSERT INTO sources VALUES (?, ?)", [src, sub])
+    scan = str(con.execute("SELECT uuid()").fetchone()[0])  # type: ignore[index]
+    con.execute("INSERT INTO scans VALUES (?, ?, ?, 'queued', 0)", [scan, src, sub])
+    with pytest.raises(duckdb.ConstraintException):  # source of another submission
+        con.execute("INSERT INTO scans VALUES (uuid(), ?, ?, 'queued', 0)", [src, other])
+    for n in range(50):  # status and counters change many times during a scan
+        con.execute(
+            "UPDATE scans SET status = 'running', files_seen = ? WHERE scan_id = ?", [n, scan]
+        )
+    con = reopen(con, tmp_path / "spike.duckdb")
+    con.execute("UPDATE scans SET status = 'completed' WHERE scan_id = ?", [scan])
+    con.execute(f"EXPORT DATABASE '{(tmp_path / 'exp').as_posix()}' (FORMAT parquet)")
+    con.close()

@@ -460,3 +460,121 @@ def test_location_writes_refused_for_closed_submission(tmp_path: Path) -> None:
             seen(writer, w, doc)
         with db.reader() as cur:
             assert count(cur, "SELECT count(*) FROM document_locations", []) == 0
+
+
+# History links without a self-referencing FK (review PR #5, DATABASE.md §2.15 spike 4) -----
+def test_assignment_replacing_an_unknown_or_foreign_row_is_rejected(tmp_path: Path) -> None:
+    """``replaces_assignment_id`` has no FK: the repository is what refuses bad links."""
+    with migrated(tmp_path) as (db, writer):
+        w = seed_world(writer)
+        segment = located_segment(writer, w, "s1")
+        other_segment = located_segment(writer, w, "s2")
+        a = append(
+            writer,
+            segment_id=segment,
+            submission_id=w.submission_id,
+            status="unassigned",
+            run_id=w.run_id,
+        )
+        b = append(
+            writer,
+            segment_id=other_segment,
+            submission_id=w.submission_id,
+            status="unassigned",
+            run_id=w.run_id,
+        )
+        d = add_decision(writer, w, a.assignment_id)
+        for bad in (new_id(), b.assignment_id):  # no such row; row of another segment
+            with pytest.raises(DecisionInvalidError):
+                append(
+                    writer,
+                    segment_id=segment,
+                    submission_id=w.submission_id,
+                    status="unassigned",
+                    decision_id=d,
+                    replaces_assignment_id=bad,
+                )
+        with db.reader() as cur:
+            assert count(cur, "SELECT count(*) FROM segment_assignments", []) == 2
+            assert assignments.broken_references(cur) == []
+            assert assignments.invariant_violations(cur) == []
+
+
+def test_location_chain_links_always_point_to_the_same_path(tmp_path: Path) -> None:
+    """The replaced row is computed by the repository, never supplied by the caller."""
+    with migrated(tmp_path) as (db, writer):
+        w = seed_world(writer)
+        docs = [add_document(writer, x) for x in ("a", "b", "c")]
+        for path in ("folder/a.pdf", "folder/b.pdf"):
+            for doc in (*docs, docs[0]):
+                seen(writer, w, doc, path=path)
+        with pytest.raises(TypeError):  # no way to pass a replaced row
+            writer.write(
+                lambda c: locations.record_seen_at_path(  # type: ignore[call-arg]
+                    c,
+                    new_location_id=new_id(),
+                    document_id=docs[0],
+                    source_id=w.source_id,
+                    relative_path="folder/c.pdf",
+                    file_name="c.pdf",
+                    size_bytes=10,
+                    mtime_ns=1,
+                    hints=None,
+                    run_id=w.run_id,
+                    seen_at=NOW,
+                    replaces_location_id=new_id(),
+                )
+            )
+        with pytest.raises(locations.LocationChainError):
+            writer.write(lambda c: locations.mark_missing(c, new_id()))
+        with db.reader() as cur:
+            assert count(cur, "SELECT count(*) FROM document_locations", []) == 8
+            assert locations.broken_references(cur) == []
+            assert locations.invariant_violations(cur) == []
+
+
+def test_broken_reference_checks_detect_rows_written_around_the_repository(
+    tmp_path: Path,
+) -> None:
+    """What an FK would have refused is still detected: dangling and cross-chain links."""
+    with migrated(tmp_path) as (db, writer):
+        w = seed_world(writer)
+        doc = add_document(writer, "a")
+        _, head_a = seen(writer, w, doc, path="a.pdf")
+        segment = located_segment(writer, w, "s1")
+        other_segment = located_segment(writer, w, "s2")
+        a = append(
+            writer,
+            segment_id=other_segment,
+            submission_id=w.submission_id,
+            status="unassigned",
+            run_id=w.run_id,
+        )
+        dangling_loc, cross_loc = new_id(), new_id()
+        dangling_asg, cross_asg = new_id(), new_id()
+
+        def raw(c: duckdb.DuckDBPyConnection) -> None:  # bypasses the repositories on purpose
+            insert_loc = (
+                "INSERT INTO document_locations (location_id, document_id, source_id, "
+                "relative_path, file_name, size_bytes, run_id, replaces_location_id) "
+                "VALUES (?, ?, ?, ?, 'x.pdf', 10, ?, ?)"
+            )
+            c.execute(insert_loc, [dangling_loc, doc, w.source_id, "x.pdf", w.run_id, new_id()])
+            c.execute(
+                insert_loc, [cross_loc, doc, w.source_id, "y.pdf", w.run_id, head_a.location_id]
+            )
+            insert_asg = (
+                "INSERT INTO segment_assignments (assignment_id, segment_id, submission_id, "
+                "status, run_id, replaces_assignment_id) VALUES (?, ?, ?, 'unassigned', ?, ?)"
+            )
+            c.execute(insert_asg, [dangling_asg, segment, w.submission_id, w.run_id, new_id()])
+            c.execute(insert_asg, [cross_asg, segment, w.submission_id, w.run_id, a.assignment_id])
+
+        writer.write(raw)
+        with db.reader() as cur:
+            assert sorted(locations.broken_references(cur)) == sorted(
+                [(dangling_loc, "missing"), (cross_loc, "other_path")]
+            )
+            assert sorted(assignments.broken_references(cur)) == sorted(
+                [(dangling_asg, "missing"), (cross_asg, "other_pair")]
+            )
